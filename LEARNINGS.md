@@ -485,3 +485,25 @@ Do not simply cap the frame count in `video_sleep` after a long pause: video
 timestamps advance by encoded-frame count and audio by sample count, so dropping
 only one side's catch-up would desynchronize recordings. Joint audio/video
 discontinuity recovery remains separate from these verified Stop/socket fixes.
+
+## Wake the recording muxer when its file writer fails
+
+The recording helper's file writer can exit while the muxer waits on a full
+queue. OBS then blocks writing to the helper's pipe, which can hold up encoder
+teardown and keep Stop or Quit from completing. In the 10 November 2026 hang,
+the live samples showed that wait chain, the helper had no recording file open,
+and the recording stopped growing hours before the UI stopped showing it as
+active. The recording volume was nearly full. The original write errno was
+unavailable, so low space is the likely trigger for that incident.
+
+Publish the file error and signal the buffer-space event under the same mutex
+the muxer uses to check the error and arm its wait. A wake without a repeated
+error check can send the muxer straight back to sleep. An error check outside
+that mutex can let the muxer erase the writer's final wake-up. The existing
+output failure path handles the failed pipe when the helper exits.
+
+`test/osx/test-ffmpeg-mux-file-error.py` drives the real worker and queue with
+an injected `ENOSPC`. It checks an already waiting muxer, a muxer about to wait,
+and successful disk writes. The old code hangs with the producer already
+waiting. This fix covers writer errors that return, rather than a kernel disk
+write that never returns.
