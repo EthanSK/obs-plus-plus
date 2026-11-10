@@ -661,6 +661,15 @@ static inline bool ffmpeg_mux_get_extra_data(struct ffmpeg_mux *ffm)
 
 #define CHUNK_SIZE 1048576
 
+static void ffmpeg_mux_signal_file_error(struct ffmpeg_mux *ffm)
+{
+	// Use the producer's mutex so it cannot reset the wake-up after the writer fails.
+	pthread_mutex_lock(&ffm->io.data_mutex);
+	os_atomic_set_bool(&ffm->io.output_error, true);
+	os_event_signal(ffm->io.buffer_space_available_event);
+	pthread_mutex_unlock(&ffm->io.data_mutex);
+}
+
 static void *ffmpeg_mux_io_thread(void *data)
 {
 	struct ffmpeg_mux *ffm = data;
@@ -670,8 +679,8 @@ static void *ffmpeg_mux_io_thread(void *data)
 
 	unsigned char *chunk = malloc(CHUNK_SIZE);
 	if (!chunk) {
-		os_atomic_set_bool(&ffm->io.output_error, true);
 		fprintf(stderr, "Error allocating memory for output\n");
+		ffmpeg_mux_signal_file_error(ffm);
 		goto error;
 	}
 
@@ -775,9 +784,9 @@ static void *ffmpeg_mux_io_thread(void *data)
 
 			// Write the current chunk to the output file
 			if (fwrite(chunk, chunk_used, 1, ffm->io.output_file) != 1) {
-				os_atomic_set_bool(&ffm->io.output_error, true);
 				fprintf(stderr, "Error writing to '%s', %s\n", ffm->params.printable_file.array,
 					strerror(errno));
+				ffmpeg_mux_signal_file_error(ffm);
 				goto error;
 			}
 
@@ -825,12 +834,14 @@ static int ffmpeg_mux_write_av_buffer(void *opaque, uint8_t *buf, int buf_size)
 {
 	struct ffmpeg_mux *ffm = opaque;
 
-	// If the output thread failed, signal that back up the stack
-	if (os_atomic_load_bool(&ffm->io.output_error))
-		return -1;
-
 	for (;;) {
 		pthread_mutex_lock(&ffm->io.data_mutex);
+
+		// The file writer may have failed while we waited for buffer space.
+		if (os_atomic_load_bool(&ffm->io.output_error)) {
+			pthread_mutex_unlock(&ffm->io.data_mutex);
+			return AVERROR(EIO);
+		}
 
 		// Avoid unbounded growth of the deque, cap to 256 MB
 		if (ffm->io.data.capacity >= 256 * 1048576 &&
