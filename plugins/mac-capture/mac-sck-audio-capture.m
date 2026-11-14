@@ -57,16 +57,16 @@ API_AVAILABLE(macos(13.0)) static void sck_audio_capture_destroy(void *data)
     bfree(sc);
 }
 
-API_AVAILABLE(macos(13.0)) static bool init_audio_screen_stream(struct screen_capture *sc)
+API_AVAILABLE(macos(13.0))
+static bool init_audio_screen_stream_with_content(struct screen_capture *sc, SCShareableContent *content)
 {
     SCContentFilter *content_filter;
     sc->capture_failed = true; // Failed replacement streams must remain retryable, like video capture.
 
     sc->stream_properties = [[SCStreamConfiguration alloc] init];
-    os_sem_wait(sc->shareable_content_available);
 
     SCDisplayRef (^get_target_display)(void) = ^SCDisplayRef {
-        for (SCDisplay *display in sc->shareable_content.displays) {
+        for (SCDisplay *display in content.displays) {
             if (display.displayID == sc->display) {
                 return display;
             }
@@ -77,7 +77,6 @@ API_AVAILABLE(macos(13.0)) static bool init_audio_screen_stream(struct screen_ca
     SCDisplay *target_display = get_target_display();
     if (!target_display) { // A disconnected display or failed inventory refresh cannot construct a valid audio filter.
         MACCAP_ERR("init_audio_screen_stream: Invalid target display ID: %u", sc->display);
-        os_sem_post(sc->shareable_content_available);
         sc->disp = NULL;
         obs_source_update_properties(sc->source);
         return true;
@@ -91,7 +90,7 @@ API_AVAILABLE(macos(13.0)) static bool init_audio_screen_stream(struct screen_ca
         } break;
         case ScreenCaptureAudioApplicationStream: {
             SCRunningApplication *target_application = nil;
-            for (SCRunningApplication *application in sc->shareable_content.applications) {
+            for (SCRunningApplication *application in content.applications) {
                 if ([application.bundleIdentifier isEqualToString:sc->application_id]) {
                     target_application = application;
                     break;
@@ -107,7 +106,6 @@ API_AVAILABLE(macos(13.0)) static bool init_audio_screen_stream(struct screen_ca
             [empty release];
         } break;
     }
-    os_sem_post(sc->shareable_content_available);
     [sc->stream_properties setQueueDepth:8];
 
     [sc->stream_properties setCapturesAudio:TRUE];
@@ -166,6 +164,84 @@ API_AVAILABLE(macos(13.0)) static bool init_audio_screen_stream(struct screen_ca
     return !sc->capture_failed;
 }
 
+API_AVAILABLE(macos(13.0)) static bool init_audio_screen_stream(struct screen_capture *sc)
+{
+    os_sem_wait(sc->shareable_content_available);
+    SCShareableContent *content = [sc->shareable_content retain];
+    os_sem_post(sc->shareable_content_available);
+    // Properties refresh can request inventory again; keep a snapshot without holding its semaphore through callbacks.
+    bool started = init_audio_screen_stream_with_content(sc, content);
+    [content release];
+    return started;
+}
+
+API_AVAILABLE(macos(13.0)) static void recover_audio_capture(struct screen_capture *sc, NSError *error)
+{
+    // replayd's connection loss is a failure signal. A quiet meter is valid audio and must never trigger a restart.
+    bool connection_lost = [error.domain isEqualToString:SCStreamErrorDomain] &&
+                           (error.code == SCStreamErrorFailedApplicationConnectionInterrupted ||
+                            error.code == SCStreamErrorFailedApplicationConnectionInvalid);
+    sc->audio_recovery_waiting_for_samples = false;
+    sc->audio_recovery_samples_since_ns = 0;
+    if (!connection_lost) {
+        sc->audio_recovery_generation++;
+        sc->audio_recovery_pending = false;
+        return;  // User stop, permission refusal and unrelated errors must not resurrect capture.
+    }
+    if (sc->audio_recovery_pending)
+        return;
+    const unsigned int retry_seconds[] = {1, 3, 10};
+    if (sc->audio_recovery_attempts >= sizeof(retry_seconds) / sizeof(retry_seconds[0])) {
+        MACCAP_ERR("source='%s': automatic audio reconnect exhausted after %u attempts; use Restart Capture",
+                   obs_source_get_name(sc->source), sc->audio_recovery_attempts);
+        return;
+    }
+
+    unsigned int delay = retry_seconds[sc->audio_recovery_attempts++];
+    uint64_t generation = sc->audio_recovery_generation;
+    ScreenCaptureDelegate *delegate = sc->capture_delegate;
+    SCStream *failed_stream = sc->disp;
+    sc->audio_recovery_pending = true;
+    MACCAP_LOG(LOG_WARNING, "source='%s': scheduling automatic audio reconnect %u/3 in %u seconds",
+               obs_source_get_name(sc->source), sc->audio_recovery_attempts, delay);
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t) delay * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+        @synchronized(delegate) {
+            struct screen_capture *current = delegate.sc;
+            if (!current || current->disp != failed_stream || current->audio_recovery_generation != generation ||
+                !current->audio_recovery_pending)
+                return;
+        }
+        // Fetch on the native async API. Waiting for replayd's inventory on the UI or recording thread can freeze OBS.
+        [SCShareableContent getShareableContentExcludingDesktopWindows:YES onScreenWindowsOnly:NO
+                                                   completionHandler:^(SCShareableContent *content, NSError *refresh_error) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                @synchronized(delegate) {
+                    struct screen_capture *current = delegate.sc;
+                    if (!current || current->disp != failed_stream ||
+                        current->audio_recovery_generation != generation || !current->audio_recovery_pending)
+                        return;  // Manual restart, settings changes and destruction invalidate the queued work.
+                    current->audio_recovery_pending = false;
+                    if (current->source &&
+                        (obs_source_removed(current->source) || !obs_source_enabled(current->source)))
+                        return;
+                    if (refresh_error || !content) {
+                        MACCAP_ERR("source='%s': automatic audio reconnect inventory failed, domain=%s code=%ld",
+                                   obs_source_get_name(current->source), refresh_error.domain.UTF8String,
+                                   (long) refresh_error.code);
+                        recover_audio_capture(current, refresh_error);
+                        return;
+                    }
+                    current->display = CGMainDisplayID();
+                    destroy_audio_screen_stream(current);
+                    current->audio_recovery_waiting_for_samples = true;
+                    init_audio_screen_stream_with_content(current, content);
+                    obs_source_update_properties(current->source);
+                }
+            });
+        }];
+    });
+}
+
 static void sck_audio_capture_defaults(obs_data_t *settings)
 {
     obs_data_set_default_string(settings, "application", NULL);
@@ -178,6 +254,7 @@ API_AVAILABLE(macos(13.0)) static void *sck_audio_capture_create(obs_data_t *set
 
     sc->source = source;
     sc->audio_only = true;
+    sc->capture_error = recover_audio_capture;
     sc->audio_capture_type = (unsigned int) obs_data_get_int(settings, "type");
 
     os_sem_init(&sc->shareable_content_available, 1);
@@ -232,11 +309,18 @@ static bool reactivate_capture(obs_properties_t *props __unused, obs_property_t 
         return false;
     }
 
-    sc->display = CGMainDisplayID(); // The main display ID can change after disconnect/reconnect.
-    screen_capture_build_content_list(sc, sc->audio_capture_type == ScreenCaptureAudioDesktopStream);
-    destroy_audio_screen_stream(sc);
-    init_audio_screen_stream(sc);
-    obs_property_set_enabled(property, sc->capture_failed);
+    @synchronized(sc->capture_delegate) {
+        sc->audio_recovery_generation++;
+        sc->audio_recovery_pending = false;
+        sc->audio_recovery_attempts = 0;  // Explicit user recovery starts a new bounded budget.
+        sc->audio_recovery_waiting_for_samples = false;
+        sc->audio_recovery_samples_since_ns = 0;
+        sc->display = CGMainDisplayID();  // The main display ID can change after disconnect/reconnect.
+        screen_capture_build_content_list(sc, sc->audio_capture_type == ScreenCaptureAudioDesktopStream);
+        destroy_audio_screen_stream(sc);
+        init_audio_screen_stream(sc);
+        obs_property_set_enabled(property, sc->capture_failed);
+    }
     return true;
 }
 
@@ -283,11 +367,18 @@ API_AVAILABLE(macos(13.0)) static void sck_audio_capture_update(void *data, obs_
     ScreenCaptureAudioStreamType capture_type = (ScreenCaptureAudioStreamType) obs_data_get_int(settings, "type");
     NSString *application_id = [[NSString alloc] initWithUTF8String:obs_data_get_string(settings, "application")];
 
-    destroy_audio_screen_stream(sc);
-    sc->audio_capture_type = capture_type;
-    [sc->application_id release];
-    sc->application_id = application_id;
-    init_audio_screen_stream(sc);
+    @synchronized(sc->capture_delegate) {
+        sc->audio_recovery_generation++;
+        sc->audio_recovery_pending = false;
+        sc->audio_recovery_attempts = 0;
+        sc->audio_recovery_waiting_for_samples = false;
+        sc->audio_recovery_samples_since_ns = 0;
+        destroy_audio_screen_stream(sc);
+        sc->audio_capture_type = capture_type;
+        [sc->application_id release];
+        sc->application_id = application_id;
+        init_audio_screen_stream(sc);
+    }
 }
 
 #pragma mark - obs_source_info

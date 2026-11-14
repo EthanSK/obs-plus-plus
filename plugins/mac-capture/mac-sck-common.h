@@ -55,7 +55,14 @@ struct API_AVAILABLE(macos(12.5)) screen_capture {
 
     os_sem_t *shareable_content_available;
     IOSurfaceRef current, prev;
-    atomic_bool capture_failed; // Async start/stop callbacks publish failure while Properties reads it on the UI thread.
+    atomic_bool capture_failed;  // Async start/stop callbacks publish failure while Properties reads it on the UI thread.
+
+    void (*capture_error)(struct screen_capture *, NSError *);
+    unsigned int audio_recovery_attempts;
+    uint64_t audio_recovery_generation;
+    uint64_t audio_recovery_samples_since_ns;
+    bool audio_recovery_pending;
+    bool audio_recovery_waiting_for_samples;
 
     uint64_t texture_failures;
     uint64_t last_texture_error_log_ns;

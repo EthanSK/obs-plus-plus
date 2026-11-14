@@ -507,3 +507,40 @@ an injected `ENOSPC`. It checks an already waiting muxer, a muxer about to wait,
 and successful disk writes. The old code hangs with the producer already
 waiting. This fix covers writer errors that return, rather than a kernel disk
 write that never returns.
+
+## ScreenCaptureKit connection loss needs source-level audio recovery
+
+The 13 November 2026 replayd crash was followed three milliseconds later by
+SCStreamErrorFailedApplicationConnectionInterrupted (-3805). The audio source
+marked capture_failed and recording continued with silent system audio.
+The canonical private investigation is
+~/.codex/repair-notes/obs-plus-plus/2026-11-14-system-audio-capture/report.md.
+Its installed Apple-binary evidence identifies a notification-registration
+limit trap and a replayd thermal-monitor token-overwrite pattern. It does not
+identify which client created most capture sessions.
+
+Audio capture now handles ScreenCaptureKit connection-invalid/interrupted errors
+with at most three native source reconnect attempts, after 1, 3 and 10 seconds.
+A minute of resumed audio sample delivery rearms that budget. Starting a stream
+alone is not evidence that samples resumed, and zero-valued samples are valid
+silence. Explicit manual restart/settings updates cancel older queued work and
+reset the budget. Permission, user-stop and unrelated-domain errors cancel
+automatic recovery.
+
+Fetch replacement shareable content asynchronously and construct the existing
+audio filter with that retained inventory. Never wait for replayd inventory on
+the UI/recording thread in automatic recovery. The normal synchronous wrapper
+takes its own retained content snapshot and releases the inventory semaphore
+before start/properties callbacks. The delegate lifetime gate, expected stream
+identity and recovery generation prevent delayed work from accessing a destroyed
+source or replacing newer manual/settings work. This changes only
+sck_audio_capture; video, microphone capture and output state retain their owners.
+
+test/osx/test-sck-content-lifetime.m injects real native-domain error codes into
+the actual delegate, controls inventory/start/dispatch completions, and checks
+coalescing, 1/3/10 timing, exhausted/manual recovery, silent audio delivery,
+budget rearming, settings changes, user stop, permission refusal and destruction.
+Run it through test/osx/run-resource-lifetime-tests.sh with an existing build.
+Its native ABI load check and simulated callbacks do not prove that Apple's
+daemon will never crash again; a live daemon crash must not be induced during
+Ethan's recording.
