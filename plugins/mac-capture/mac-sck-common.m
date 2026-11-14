@@ -54,6 +54,8 @@ bool is_screen_capture_available(void)
                    self.sc->audio_only, error.domain.UTF8String, (long) error.code, errorMessage.UTF8String);
 
         self.sc->capture_failed = true;
+        if (self.sc->capture_error)
+            self.sc->capture_error(self.sc, error);
         obs_source_update_properties(self.sc->source);
     }
 }
@@ -74,14 +76,18 @@ void screen_capture_start_stream(struct screen_capture *sc)
             struct screen_capture *current = delegate.sc;
             obsolete = !current || current->disp != stream;
             if (!obsolete) {
-                if (error)
+                if (error) {
                     current->capture_failed = true;
-                MACCAP_LOG(error ? LOG_ERROR : LOG_INFO,
-                           "source='%s' display=%u audio_only=%d: stream start completed in %llu ms, domain=%s code=%ld: %s",
-                           obs_source_get_name(current->source), current->display, current->audio_only,
-                           (unsigned long long) ((os_gettime_ns() - started_at) / 1000000),
-                           error ? error.domain.UTF8String : "none", (long) error.code,
-                           error ? error.localizedDescription.UTF8String : "started");
+                    if (current->capture_error)
+                        current->capture_error(current, error);
+                }
+                MACCAP_LOG(
+                    error ? LOG_ERROR : LOG_INFO,
+                    "source='%s' display=%u audio_only=%d: stream start completed in %llu ms, domain=%s code=%ld: %s",
+                    obs_source_get_name(current->source), current->display, current->audio_only,
+                    (unsigned long long) ((os_gettime_ns() - started_at) / 1000000),
+                    error ? error.domain.UTF8String : "none", (long) error.code,
+                    error ? error.localizedDescription.UTF8String : "started");
                 obs_source_update_properties(current->source);
             }
         }
@@ -391,4 +397,18 @@ void screen_stream_audio_update(struct screen_capture *sc, CMSampleBufferRef sam
     audio_data.timestamp = (uint64_t) (CMTimeGetSeconds(presentation_time) * NSEC_PER_SEC);
     audio_data.format = AUDIO_FORMAT_FLOAT_PLANAR;
     obs_source_output_audio(sc->source, &audio_data);
+    if (sc->audio_recovery_waiting_for_samples && audio_data.frames) {
+        sc->audio_recovery_waiting_for_samples = false;
+        sc->audio_recovery_samples_since_ns = os_gettime_ns();
+        MACCAP_LOG(LOG_INFO, "source='%s': audio samples resumed after automatic reconnect attempt %u",
+                   obs_source_get_name(sc->source), sc->audio_recovery_attempts);
+    }
+    if (sc->audio_recovery_samples_since_ns && audio_data.frames &&
+        os_gettime_ns() - sc->audio_recovery_samples_since_ns >= 60 * NSEC_PER_SEC) {
+        // A minute of resumed samples rearms the budget; start completion alone never does.
+        sc->audio_recovery_attempts = 0;
+        sc->audio_recovery_samples_since_ns = 0;
+        MACCAP_LOG(LOG_INFO, "source='%s': audio reconnect budget rearmed after sustained sample delivery",
+                   obs_source_get_name(sc->source));
+    }
 }
