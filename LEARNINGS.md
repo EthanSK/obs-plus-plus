@@ -547,9 +547,12 @@ Ethan's recording.
 
 ## Menu-bar identity must use the running app's bundle version
 
-The tray's first disabled action reads the macOS app's
+The tray's first action reads the macOS app's
 `CFBundleShortVersionString` through Core Foundation. `GetVersionString(false)`
 is the fallback for other platforms or missing metadata. The library version can
 differ from the installed package version. Keep the existing actions and signal
 connections after the identity row, and use the localized `Quit OBS++` action.
 A Qt fixture with different bundle and library versions verifies that distinction.
+The name/version row always shows the main window through `SetShowing(true)`,
+restores a minimized window, and raises/activates it. Keep the separate Show/Hide
+action as a toggle; clicking the identity row again must not hide OBS or touch outputs.

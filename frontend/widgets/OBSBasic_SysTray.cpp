@@ -47,7 +47,6 @@ void OBSBasic::SystemTrayInit()
 	}
 #endif
 	QAction *appIdentity = trayMenu->addAction(QStringLiteral("OBS++ %1").arg(appVersion));
-	appIdentity->setEnabled(false);
 	trayMenu->addSeparator();
 
 	showHide = new QAction(QTStr("Basic.SystemTray.Show"), trayMenu);
@@ -92,6 +91,14 @@ void OBSBasic::SystemTrayInit()
 	}
 
 	connect(trayIcon.data(), &QSystemTrayIcon::activated, this, &OBSBasic::IconActivated);
+	// Ethan's first name/version row always shows OBS; repeated clicks must never hide it. — GPT-6.1 Sol
+	connect(appIdentity, &QAction::triggered, this, [this]() {
+		SetShowing(true);
+		if (isMinimized())
+			setWindowState(windowState() & ~Qt::WindowMinimized);
+		raise();
+		activateWindow();
+	});
 	connect(showHide, &QAction::triggered, this, &OBSBasic::ToggleShowHide);
 	connect(sysTrayStream, &QAction::triggered, this, &OBSBasic::StreamActionTriggered);
 	connect(sysTrayRecord, &QAction::triggered, this, &OBSBasic::RecordActionTriggered);
