@@ -81,9 +81,15 @@ cmake --preset macos \
 cmake --build build_macos.noindex --config RelWithDebInfo --parallel 4
 ```
 
-The app is `build_macos.noindex/frontend/RelWithDebInfo/OBS++.app`. Quit OBS before
-replacing an installed app, keep a copy of your profile/scene configuration,
-then install the built bundle in Applications. OBS++ shares the usual
+The app is `build_macos.noindex/frontend/RelWithDebInfo/OBS++.app`. For an
+agent-maintained replacement on Ethan's Mac, follow the canonical
+[local installation workflow](/Users/ethansarif-kattan/.codex/skills/development-workflow/references/local-installation.md)
+and [temporary staging rule](/Users/ethansarif-kattan/.codex/skills/development-workflow/references/macos-app-artifacts.md#temporary-staging-for-installed-apps).
+These local links are agent instructions, not a public installer. This repository's
+build and package scripts produce artifacts; they do not replace the installed app.
+Keep a copy of your profile/scene configuration. Do not quit or replace OBS++
+while recording, streaming, the replay buffer or the virtual camera is active.
+OBS++ shares the usual
 `obs-studio` settings directory with OBS; it is not an isolated second profile
 store. Avoid running both apps against those settings at once.
 
