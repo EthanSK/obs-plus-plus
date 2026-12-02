@@ -19,6 +19,10 @@
 
 #include "OBSBasic.hpp"
 
+#ifdef __APPLE__
+#include <CoreFoundation/CoreFoundation.h>
+#endif
+
 extern bool opt_minimize_tray;
 
 void OBSBasic::SystemTrayInit()
@@ -33,6 +37,18 @@ void OBSBasic::SystemTrayInit()
 	trayIcon->setToolTip("OBS++");
 
 	trayMenu = new QMenu(this);
+	QString appVersion = QString::fromStdString(App()->GetVersionString(false));
+#ifdef __APPLE__
+	// Ethan's menu-bar app identity uses the running bundle's own version. — GPT-6.1 Sol
+	if (CFBundleRef bundle = CFBundleGetMainBundle()) {
+		CFTypeRef version = CFBundleGetValueForInfoDictionaryKey(bundle, CFSTR("CFBundleShortVersionString"));
+		if (version && CFGetTypeID(version) == CFStringGetTypeID())
+			appVersion = QString::fromCFString(static_cast<CFStringRef>(version));
+	}
+#endif
+	QAction *appIdentity = trayMenu->addAction(QStringLiteral("OBS++ %1").arg(appVersion));
+	appIdentity->setEnabled(false);
+	trayMenu->addSeparator();
 
 	showHide = new QAction(QTStr("Basic.SystemTray.Show"), trayMenu);
 	sysTrayStream = new QAction(
@@ -45,7 +61,7 @@ void OBSBasic::SystemTrayInit()
 	sysTrayVirtualCam = new QAction(VirtualCamActive() ? QTStr("Basic.Main.StopVirtualCam")
 							   : QTStr("Basic.Main.StartVirtualCam"),
 					trayMenu);
-	exit = new QAction(QTStr("Exit"), trayMenu);
+	exit = new QAction(QTStr("Basic.SystemTray.QuitOBS"), trayMenu);
 
 	previewProjector = new QMenu(QTStr("Projector.Open.Preview"), trayMenu);
 	studioProgramProjector = new QMenu(QTStr("Projector.Open.Program"), trayMenu);
