@@ -1573,7 +1573,9 @@ EXPORT uint32_t obs_source_get_base_height(obs_source_t *source);
 
 EXPORT bool obs_source_audio_pending(const obs_source_t *source);
 EXPORT uint64_t obs_source_get_audio_timestamp(const obs_source_t *source);
-EXPORT void obs_source_get_audio_mix(const obs_source_t *source, struct obs_source_audio_mix *audio);
+/* Old plug-ins allocate just six rows. Keep their binary entry point separate from new callers. — GPT-6.3 Astra */
+EXPORT void obs_source_get_audio_mix2(const obs_source_t *source, struct obs_source_audio_mix *audio);
+#define obs_source_get_audio_mix obs_source_get_audio_mix2
 
 EXPORT void obs_source_set_async_unbuffered(obs_source_t *source, bool unbuffered);
 EXPORT bool obs_source_async_unbuffered(const obs_source_t *source);

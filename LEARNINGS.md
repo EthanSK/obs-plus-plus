@@ -556,3 +556,24 @@ A Qt fixture with different bundle and library versions verifies that distinctio
 The name/version row always shows the main window through `SetShowing(true)`,
 restores a minimized window, and raises/activates it. Keep the separate Show/Hide
 action as a toggle; clicking the identity row again must not hide OBS or touch outputs.
+
+## Eight recording tracks and six-track compatibility
+
+A six-track scene can store a mask like 197 for a source assigned to tracks
+1 and 3. Bits 6 and 7 were unused and often set. Restrict unmarked sources to
+the low six bits on load. Save the supported mixer count per source so a
+round trip preserves deliberate assignments to 7 and 8. Check the marker on
+each source because one collection can include imported sources.
+
+The old exported audio mix getter writes into a caller-owned six-row buffer
+in existing plug-ins. Keep that symbol bounded and direct newly compiled
+callers to the eight-row getter. External plug-ins built for six tracks can
+still be limited to six in their own mixers. Rebuild the bundled modules
+together with libobs.
+
+Run `python3 test/osx/test-eight-tracks.py BUILD_DIR NEW_TEST_DIR` with a
+RelWithDebInfo build, Xcode, NumPy, ffmpeg and ffprobe. The fixture loads the
+built libraries and selected modules with synthetic inputs, checks the legacy
+buffer and scene round trips, and decodes five MKVs to verify stereo, names
+and slot order. It removes the test scene from the main canvas before releasing
+its final references, just as the frontend does during collection cleanup.

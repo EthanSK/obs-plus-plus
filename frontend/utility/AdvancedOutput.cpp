@@ -329,37 +329,43 @@ inline void AdvancedOutput::SetupStreaming()
 	}
 }
 
+// FLV and the legacy stream fallback store a one-based track number, not a mask.
+// Both recording and replay need one encoder per selected slot, in slot order.
+static int RecordingTrackMask(bool flv, int selected, int fallback)
+{
+	if (!flv) {
+		const int mask = selected & ((1 << MAX_AUDIO_MIXES) - 1);
+		if (mask) {
+			return mask;
+		}
+	}
+	int track = flv && selected >= 1 && selected <= MAX_AUDIO_MIXES ? selected : fallback;
+	if (track < 1 || track > MAX_AUDIO_MIXES) {
+		track = 1;
+	}
+	return 1 << (track - 1);
+}
+
 inline void AdvancedOutput::SetupRecording()
 {
 	const char *path = config_get_string(main->Config(), "AdvOut", "RecFilePath");
 	const char *mux = config_get_string(main->Config(), "AdvOut", "RecMuxerCustom");
 	const char *rescaleRes = config_get_string(main->Config(), "AdvOut", "RecRescaleRes");
 	int rescaleFilter = config_get_int(main->Config(), "AdvOut", "RecRescaleFilter");
-	int tracks;
 
 	const char *recFormat = config_get_string(main->Config(), "AdvOut", "RecFormat2");
 
 	bool is_fragmented = strncmp(recFormat, "fragmented", 10) == 0;
 	bool flv = strcmp(recFormat, "flv") == 0;
 
-	if (flv) {
-		tracks = config_get_int(main->Config(), "AdvOut", "FLVTrack");
-	} else {
-		tracks = config_get_int(main->Config(), "AdvOut", "RecTracks");
-	}
+	const int tracks = RecordingTrackMask(flv,
+					      config_get_int(main->Config(), "AdvOut", flv ? "FLVTrack" : "RecTracks"),
+					      config_get_int(main->Config(), "AdvOut", "TrackIndex"));
 
 	OBSDataAutoRelease settings = obs_data_create();
 	unsigned int cx = 0;
 	unsigned int cy = 0;
 	int idx = 0;
-
-	/* Hack to allow recordings without any audio tracks selected. It is no
-	 * longer possible to select such a configuration in settings, but legacy
-	 * configurations might still have this configured and we don't want to
-	 * just break them. */
-	if (tracks == 0) {
-		tracks = config_get_int(main->Config(), "AdvOut", "TrackIndex");
-	}
 
 	if (useStreamEncoder) {
 		obs_output_set_video_encoder(fileOutput, videoStreaming);
@@ -382,22 +388,15 @@ inline void AdvancedOutput::SetupRecording()
 		}
 	}
 
-	if (!flv) {
-		for (int i = 0; i < MAX_AUDIO_MIXES; i++) {
-			if ((tracks & (1 << i)) != 0) {
-				obs_output_set_audio_encoder(fileOutput, recordTrack[i], idx);
-				if (replayBuffer) {
-					obs_output_set_audio_encoder(replayBuffer, recordTrack[i], idx);
-				}
-				idx++;
-			}
+	for (int i = 0; i < MAX_AUDIO_MIXES; i++) {
+		if ((tracks & (1 << i)) == 0) {
+			continue;
 		}
-	} else if (flv && tracks != 0) {
-		obs_output_set_audio_encoder(fileOutput, recordTrack[tracks - 1], idx);
-
+		obs_output_set_audio_encoder(fileOutput, recordTrack[i], idx);
 		if (replayBuffer) {
-			obs_output_set_audio_encoder(replayBuffer, recordTrack[tracks - 1], idx);
+			obs_output_set_audio_encoder(replayBuffer, recordTrack[i], idx);
 		}
+		idx++;
 	}
 
 	// Use fragmented MOV/MP4 if user has not already specified custom movflags
@@ -576,10 +575,8 @@ void AdvancedOutput::SetupOutputs()
 
 int AdvancedOutput::GetAudioBitrate(size_t i, const char *id) const
 {
-	static const char *names[] = {
-		"Track1Bitrate", "Track2Bitrate", "Track3Bitrate", "Track4Bitrate", "Track5Bitrate", "Track6Bitrate",
-	};
-	int bitrate = (int)config_get_uint(main->Config(), "AdvOut", names[i]);
+	const auto key = "Track" + to_string(i + 1) + "Bitrate";
+	int bitrate = (int)config_get_uint(main->Config(), "AdvOut", key.c_str());
 	return FindClosestAvailableAudioBitrate(id, bitrate);
 }
 

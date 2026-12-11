@@ -5535,18 +5535,27 @@ uint64_t obs_source_get_audio_timestamp(const obs_source_t *source)
 	return obs_source_valid(source, "obs_source_get_audio_timestamp") ? source->audio_ts : 0;
 }
 
-void obs_source_get_audio_mix(const obs_source_t *source, struct obs_source_audio_mix *audio)
+static void get_audio_mix(const obs_source_t *source, struct audio_output_data *output, size_t count)
 {
-	if (!obs_source_valid(source, "obs_source_get_audio_mix"))
-		return;
-	if (!obs_ptr_valid(audio, "audio"))
+	if (!obs_source_valid(source, "obs_source_get_audio_mix") || !obs_ptr_valid(output, "audio"))
 		return;
 
-	for (size_t mix = 0; mix < MAX_AUDIO_MIXES; mix++) {
-		for (size_t ch = 0; ch < MAX_AUDIO_CHANNELS; ch++) {
-			audio->output[mix].data[ch] = source->audio_output_buf[mix][ch];
-		}
+	for (size_t mix = 0; mix < count; mix++) {
+		for (size_t ch = 0; ch < MAX_AUDIO_CHANNELS; ch++)
+			output[mix].data[ch] = source->audio_output_buf[mix][ch];
 	}
+}
+
+void obs_source_get_audio_mix2(const obs_source_t *source, struct obs_source_audio_mix *audio)
+{
+	get_audio_mix(source, audio ? audio->output : NULL, MAX_AUDIO_MIXES);
+}
+
+#undef obs_source_get_audio_mix
+/* Preserve the six-row caller-owned buffer in binaries built against stock OBS, including Aitum++. — GPT-6.3 Astra */
+EXPORT void obs_source_get_audio_mix(const obs_source_t *source, struct obs_source_audio_mix *audio)
+{
+	get_audio_mix(source, audio ? audio->output : NULL, 6);
 }
 
 void obs_source_add_audio_pause_callback(obs_source_t *source, signal_callback_t callback, void *param)
