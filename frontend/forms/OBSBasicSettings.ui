@@ -2902,6 +2902,32 @@
                              </property>
                             </widget>
                            </item>
+                           <item>
+                            <widget class="QCheckBox" name="simpleOutRecTrack7">
+                             <property name="sizePolicy">
+                              <sizepolicy hsizetype="Minimum" vsizetype="Preferred">
+                               <horstretch>0</horstretch>
+                               <verstretch>0</verstretch>
+                              </sizepolicy>
+                             </property>
+                             <property name="text">
+                              <string notr="true">7</string>
+                             </property>
+                            </widget>
+                           </item>
+                           <item>
+                            <widget class="QCheckBox" name="simpleOutRecTrack8">
+                             <property name="sizePolicy">
+                              <sizepolicy hsizetype="Minimum" vsizetype="Preferred">
+                               <horstretch>0</horstretch>
+                               <verstretch>0</verstretch>
+                              </sizepolicy>
+                             </property>
+                             <property name="text">
+                              <string notr="true">8</string>
+                             </property>
+                            </widget>
+                           </item>
                           </layout>
                          </widget>
                          <widget class="QWidget" name="simpleFlvTracks">
@@ -2999,6 +3025,32 @@
                              </property>
                              <property name="text">
                               <string>6</string>
+                             </property>
+                            </widget>
+                           </item>
+                           <item>
+                            <widget class="QRadioButton" name="simpleFlvTrack7">
+                             <property name="sizePolicy">
+                              <sizepolicy hsizetype="Minimum" vsizetype="Preferred">
+                               <horstretch>0</horstretch>
+                               <verstretch>0</verstretch>
+                              </sizepolicy>
+                             </property>
+                             <property name="text">
+                              <string>7</string>
+                             </property>
+                            </widget>
+                           </item>
+                           <item>
+                            <widget class="QRadioButton" name="simpleFlvTrack8">
+                             <property name="sizePolicy">
+                              <sizepolicy hsizetype="Minimum" vsizetype="Preferred">
+                               <horstretch>0</horstretch>
+                               <verstretch>0</verstretch>
+                              </sizepolicy>
+                             </property>
+                             <property name="text">
+                              <string>8</string>
                              </property>
                             </widget>
                            </item>
@@ -3352,6 +3404,20 @@
                                  </property>
                                 </widget>
                                </item>
+                               <item>
+                                <widget class="QRadioButton" name="advOutTrack7">
+                                 <property name="text">
+                                  <string notr="true">7</string>
+                                 </property>
+                                </widget>
+                               </item>
+                               <item>
+                                <widget class="QRadioButton" name="advOutTrack8">
+                                 <property name="text">
+                                  <string notr="true">8</string>
+                                 </property>
+                                </widget>
+                               </item>
                               </layout>
                              </widget>
                              <widget class="QWidget" name="streamMultiTracks">
@@ -3407,6 +3473,20 @@
                                 <widget class="QCheckBox" name="advOutMultiTrack6">
                                  <property name="text">
                                   <string notr="true">6</string>
+                                 </property>
+                                </widget>
+                               </item>
+                               <item>
+                                <widget class="QCheckBox" name="advOutMultiTrack7">
+                                 <property name="text">
+                                  <string notr="true">7</string>
+                                 </property>
+                                </widget>
+                               </item>
+                               <item>
+                                <widget class="QCheckBox" name="advOutMultiTrack8">
+                                 <property name="text">
+                                  <string notr="true">8</string>
                                  </property>
                                 </widget>
                                </item>
@@ -3898,6 +3978,32 @@
                                      </property>
                                     </widget>
                                    </item>
+                                   <item>
+                                    <widget class="QCheckBox" name="advOutRecTrack7">
+                                     <property name="sizePolicy">
+                                      <sizepolicy hsizetype="Minimum" vsizetype="Preferred">
+                                       <horstretch>0</horstretch>
+                                       <verstretch>0</verstretch>
+                                      </sizepolicy>
+                                     </property>
+                                     <property name="text">
+                                      <string notr="true">7</string>
+                                     </property>
+                                    </widget>
+                                   </item>
+                                   <item>
+                                    <widget class="QCheckBox" name="advOutRecTrack8">
+                                     <property name="sizePolicy">
+                                      <sizepolicy hsizetype="Minimum" vsizetype="Preferred">
+                                       <horstretch>0</horstretch>
+                                       <verstretch>0</verstretch>
+                                      </sizepolicy>
+                                     </property>
+                                     <property name="text">
+                                      <string notr="true">8</string>
+                                     </property>
+                                    </widget>
+                                   </item>
                                   </layout>
                                  </widget>
                                  <widget class="QWidget" name="flvTracks">
@@ -3989,6 +4095,32 @@
                                      </property>
                                      <property name="text">
                                       <string>6</string>
+                                     </property>
+                                    </widget>
+                                   </item>
+                                   <item>
+                                    <widget class="QRadioButton" name="flvTrack7">
+                                     <property name="sizePolicy">
+                                      <sizepolicy hsizetype="Minimum" vsizetype="Preferred">
+                                       <horstretch>0</horstretch>
+                                       <verstretch>0</verstretch>
+                                      </sizepolicy>
+                                     </property>
+                                     <property name="text">
+                                      <string>7</string>
+                                     </property>
+                                    </widget>
+                                   </item>
+                                   <item>
+                                    <widget class="QRadioButton" name="flvTrack8">
+                                     <property name="sizePolicy">
+                                      <sizepolicy hsizetype="Minimum" vsizetype="Preferred">
+                                       <horstretch>0</horstretch>
+                                       <verstretch>0</verstretch>
+                                      </sizepolicy>
+                                     </property>
+                                     <property name="text">
+                                      <string>8</string>
                                      </property>
                                     </widget>
                                    </item>
@@ -4695,6 +4827,20 @@
                                    <widget class="QCheckBox" name="advOutFFTrack6">
                                     <property name="text">
                                      <string notr="true">6</string>
+                                    </property>
+                                   </widget>
+                                  </item>
+                                  <item>
+                                   <widget class="QCheckBox" name="advOutFFTrack7">
+                                    <property name="text">
+                                     <string notr="true">7</string>
+                                    </property>
+                                   </widget>
+                                  </item>
+                                  <item>
+                                   <widget class="QCheckBox" name="advOutFFTrack8">
+                                    <property name="text">
+                                     <string notr="true">8</string>
                                     </property>
                                    </widget>
                                   </item>
@@ -5671,6 +5817,286 @@
                               </item>
                               <item row="1" column="1">
                                <widget class="QLineEdit" name="advOutTrack6Name">
+                                <property name="sizePolicy">
+                                 <sizepolicy hsizetype="Expanding" vsizetype="Preferred">
+                                  <horstretch>0</horstretch>
+                                  <verstretch>0</verstretch>
+                                 </sizepolicy>
+                                </property>
+                               </widget>
+                              </item>
+                             </layout>
+                            </widget>
+                           </item>
+                           <item>
+                            <widget class="QGroupBox" name="advOutTrack7Group">
+                             <property name="sizePolicy">
+                              <sizepolicy hsizetype="Preferred" vsizetype="Preferred">
+                               <horstretch>0</horstretch>
+                               <verstretch>0</verstretch>
+                              </sizepolicy>
+                             </property>
+                             <property name="title">
+                              <string>Basic.Settings.Output.Adv.Audio.Track7</string>
+                             </property>
+                             <layout class="QFormLayout" name="advOutTrack7Form">
+                              <property name="fieldGrowthPolicy">
+                               <enum>QFormLayout::FieldGrowthPolicy::AllNonFixedFieldsGrow</enum>
+                              </property>
+                              <property name="labelAlignment">
+                               <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignTrailing|Qt::AlignmentFlag::AlignVCenter</set>
+                              </property>
+                              <property name="leftMargin">
+                               <number>9</number>
+                              </property>
+                              <property name="topMargin">
+                               <number>2</number>
+                              </property>
+                              <property name="rightMargin">
+                               <number>9</number>
+                              </property>
+                              <property name="bottomMargin">
+                               <number>9</number>
+                              </property>
+                              <item row="0" column="0">
+                               <widget class="QLabel" name="advOutTrack7BitrateLabel">
+                                <property name="minimumSize">
+                                 <size>
+                                  <width>170</width>
+                                  <height>0</height>
+                                 </size>
+                                </property>
+                                <property name="text">
+                                 <string>Basic.Settings.Output.AudioBitrate</string>
+                                </property>
+                                <property name="alignment">
+                                 <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignTrailing|Qt::AlignmentFlag::AlignVCenter</set>
+                                </property>
+                                <property name="buddy">
+                                 <cstring>advOutTrack7Bitrate</cstring>
+                                </property>
+                               </widget>
+                              </item>
+                              <item row="0" column="1">
+                               <widget class="QComboBox" name="advOutTrack7Bitrate">
+                                <property name="sizePolicy">
+                                 <sizepolicy hsizetype="Preferred" vsizetype="Preferred">
+                                  <horstretch>0</horstretch>
+                                  <verstretch>0</verstretch>
+                                 </sizepolicy>
+                                </property>
+                                <property name="currentIndex">
+                                 <number>8</number>
+                                </property>
+                                <item>
+                                 <property name="text">
+                                  <string>32</string>
+                                 </property>
+                                </item>
+                                <item>
+                                 <property name="text">
+                                  <string>48</string>
+                                 </property>
+                                </item>
+                                <item>
+                                 <property name="text">
+                                  <string>64</string>
+                                 </property>
+                                </item>
+                                <item>
+                                 <property name="text">
+                                  <string>80</string>
+                                 </property>
+                                </item>
+                                <item>
+                                 <property name="text">
+                                  <string>96</string>
+                                 </property>
+                                </item>
+                                <item>
+                                 <property name="text">
+                                  <string>112</string>
+                                 </property>
+                                </item>
+                                <item>
+                                 <property name="text">
+                                  <string>128</string>
+                                 </property>
+                                </item>
+                                <item>
+                                 <property name="text">
+                                  <string>160</string>
+                                 </property>
+                                </item>
+                                <item>
+                                 <property name="text">
+                                  <string>192</string>
+                                 </property>
+                                </item>
+                                <item>
+                                 <property name="text">
+                                  <string>256</string>
+                                 </property>
+                                </item>
+                                <item>
+                                 <property name="text">
+                                  <string>320</string>
+                                 </property>
+                                </item>
+                               </widget>
+                              </item>
+                              <item row="1" column="0">
+                               <widget class="QLabel" name="advOutTrack7NameLabel">
+                                <property name="text">
+                                 <string>Name</string>
+                                </property>
+                                <property name="buddy">
+                                 <cstring>advOutTrack7Name</cstring>
+                                </property>
+                               </widget>
+                              </item>
+                              <item row="1" column="1">
+                               <widget class="QLineEdit" name="advOutTrack7Name">
+                                <property name="sizePolicy">
+                                 <sizepolicy hsizetype="Expanding" vsizetype="Preferred">
+                                  <horstretch>0</horstretch>
+                                  <verstretch>0</verstretch>
+                                 </sizepolicy>
+                                </property>
+                               </widget>
+                              </item>
+                             </layout>
+                            </widget>
+                           </item>
+                           <item>
+                            <widget class="QGroupBox" name="advOutTrack8Group">
+                             <property name="sizePolicy">
+                              <sizepolicy hsizetype="Preferred" vsizetype="Preferred">
+                               <horstretch>0</horstretch>
+                               <verstretch>0</verstretch>
+                              </sizepolicy>
+                             </property>
+                             <property name="title">
+                              <string>Basic.Settings.Output.Adv.Audio.Track8</string>
+                             </property>
+                             <layout class="QFormLayout" name="advOutTrack8Form">
+                              <property name="fieldGrowthPolicy">
+                               <enum>QFormLayout::FieldGrowthPolicy::AllNonFixedFieldsGrow</enum>
+                              </property>
+                              <property name="labelAlignment">
+                               <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignTrailing|Qt::AlignmentFlag::AlignVCenter</set>
+                              </property>
+                              <property name="leftMargin">
+                               <number>9</number>
+                              </property>
+                              <property name="topMargin">
+                               <number>2</number>
+                              </property>
+                              <property name="rightMargin">
+                               <number>9</number>
+                              </property>
+                              <property name="bottomMargin">
+                               <number>9</number>
+                              </property>
+                              <item row="0" column="0">
+                               <widget class="QLabel" name="advOutTrack8BitrateLabel">
+                                <property name="minimumSize">
+                                 <size>
+                                  <width>170</width>
+                                  <height>0</height>
+                                 </size>
+                                </property>
+                                <property name="text">
+                                 <string>Basic.Settings.Output.AudioBitrate</string>
+                                </property>
+                                <property name="alignment">
+                                 <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignTrailing|Qt::AlignmentFlag::AlignVCenter</set>
+                                </property>
+                                <property name="buddy">
+                                 <cstring>advOutTrack8Bitrate</cstring>
+                                </property>
+                               </widget>
+                              </item>
+                              <item row="0" column="1">
+                               <widget class="QComboBox" name="advOutTrack8Bitrate">
+                                <property name="sizePolicy">
+                                 <sizepolicy hsizetype="Preferred" vsizetype="Preferred">
+                                  <horstretch>0</horstretch>
+                                  <verstretch>0</verstretch>
+                                 </sizepolicy>
+                                </property>
+                                <property name="currentIndex">
+                                 <number>8</number>
+                                </property>
+                                <item>
+                                 <property name="text">
+                                  <string>32</string>
+                                 </property>
+                                </item>
+                                <item>
+                                 <property name="text">
+                                  <string>48</string>
+                                 </property>
+                                </item>
+                                <item>
+                                 <property name="text">
+                                  <string>64</string>
+                                 </property>
+                                </item>
+                                <item>
+                                 <property name="text">
+                                  <string>80</string>
+                                 </property>
+                                </item>
+                                <item>
+                                 <property name="text">
+                                  <string>96</string>
+                                 </property>
+                                </item>
+                                <item>
+                                 <property name="text">
+                                  <string>112</string>
+                                 </property>
+                                </item>
+                                <item>
+                                 <property name="text">
+                                  <string>128</string>
+                                 </property>
+                                </item>
+                                <item>
+                                 <property name="text">
+                                  <string>160</string>
+                                 </property>
+                                </item>
+                                <item>
+                                 <property name="text">
+                                  <string>192</string>
+                                 </property>
+                                </item>
+                                <item>
+                                 <property name="text">
+                                  <string>256</string>
+                                 </property>
+                                </item>
+                                <item>
+                                 <property name="text">
+                                  <string>320</string>
+                                 </property>
+                                </item>
+                               </widget>
+                              </item>
+                              <item row="1" column="0">
+                               <widget class="QLabel" name="advOutTrack8NameLabel">
+                                <property name="text">
+                                 <string>Name</string>
+                                </property>
+                                <property name="buddy">
+                                 <cstring>advOutTrack8Name</cstring>
+                                </property>
+                               </widget>
+                              </item>
+                              <item row="1" column="1">
+                               <widget class="QLineEdit" name="advOutTrack8Name">
                                 <property name="sizePolicy">
                                  <sizepolicy hsizetype="Expanding" vsizetype="Preferred">
                                   <horstretch>0</horstretch>
@@ -8884,6 +9310,8 @@
   <tabstop>simpleOutRecTrack4</tabstop>
   <tabstop>simpleOutRecTrack5</tabstop>
   <tabstop>simpleOutRecTrack6</tabstop>
+  <tabstop>simpleOutRecTrack7</tabstop>
+  <tabstop>simpleOutRecTrack8</tabstop>
   <tabstop>simpleOutputPath</tabstop>
   <tabstop>simpleOutputBrowse</tabstop>
   <tabstop>simpleNoSpace</tabstop>
@@ -8901,12 +9329,16 @@
   <tabstop>advOutTrack4</tabstop>
   <tabstop>advOutTrack5</tabstop>
   <tabstop>advOutTrack6</tabstop>
+  <tabstop>advOutTrack7</tabstop>
+  <tabstop>advOutTrack8</tabstop>
   <tabstop>advOutMultiTrack1</tabstop>
   <tabstop>advOutMultiTrack2</tabstop>
   <tabstop>advOutMultiTrack3</tabstop>
   <tabstop>advOutMultiTrack4</tabstop>
   <tabstop>advOutMultiTrack5</tabstop>
   <tabstop>advOutMultiTrack6</tabstop>
+  <tabstop>advOutMultiTrack7</tabstop>
+  <tabstop>advOutMultiTrack8</tabstop>
   <tabstop>advOutEncoder</tabstop>
   <tabstop>advOutRescaleFilter</tabstop>
   <tabstop>advOutRescale</tabstop>
@@ -8921,6 +9353,8 @@
   <tabstop>advOutRecTrack4</tabstop>
   <tabstop>advOutRecTrack5</tabstop>
   <tabstop>advOutRecTrack6</tabstop>
+  <tabstop>advOutRecTrack7</tabstop>
+  <tabstop>advOutRecTrack8</tabstop>
   <tabstop>advOutRecEncoder</tabstop>
   <tabstop>advOutRecRescaleFilter</tabstop>
   <tabstop>advOutRecRescale</tabstop>
@@ -8941,6 +9375,10 @@
   <tabstop>advOutTrack5Name</tabstop>
   <tabstop>advOutTrack6Bitrate</tabstop>
   <tabstop>advOutTrack6Name</tabstop>
+  <tabstop>advOutTrack7Bitrate</tabstop>
+  <tabstop>advOutTrack7Name</tabstop>
+  <tabstop>advOutTrack8Bitrate</tabstop>
+  <tabstop>advOutTrack8Name</tabstop>
   <tabstop>advRBSecMax</tabstop>
   <tabstop>advRBMegsMax</tabstop>
   <tabstop>scrollArea_50</tabstop>

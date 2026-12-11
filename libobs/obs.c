@@ -2314,6 +2314,10 @@ static obs_source_t *obs_load_source_type(obs_data_t *source_data, bool is_priva
 
 	obs_data_set_default_int(source_data, "mixers", 0x3F);
 	mixers = (uint32_t)obs_data_get_int(source_data, "mixers");
+	/* Six-track OBS saved unused high bits as ones, even for a mic on a single track.
+	 * Only a source saved with eight explicit slots can opt into tracks 7 and 8. */
+	if (obs_data_get_int(source_data, "mixer_count") < 8)
+		mixers &= 0x3F;
 	obs_source_set_audio_mixers(source, mixers);
 
 	obs_data_set_default_int(source_data, "flags", source->default_flags);
@@ -2479,6 +2483,7 @@ obs_data_t *obs_save_source(obs_source_t *source)
 	obs_data_set_string(source_data, "versioned_id", v_id);
 	obs_data_set_obj(source_data, "settings", settings);
 	obs_data_set_int(source_data, "mixers", mixers);
+	obs_data_set_int(source_data, "mixer_count", MAX_AUDIO_MIXES);
 	obs_data_set_int(source_data, "sync", sync);
 	obs_data_set_int(source_data, "flags", flags);
 	obs_data_set_double(source_data, "volume", volume);

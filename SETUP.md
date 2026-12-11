@@ -31,6 +31,20 @@ Recordings** when an editor needs MP4. The independent audio tracks let me adjus
 sources later. Route your own microphone, desktop audio and music deliberately
 in Advanced Audio Properties; track numbers alone do not assign sources.
 
+OBS++ has eight fixed recording tracks. Each track carries its own left and
+right channels when the profile uses stereo. Select the tracks to write in
+**Settings → Output → Recording**. In Advanced output mode, set names and
+bitrates under **Audio**. The mixer checkboxes in **Advanced Audio Properties**
+control which sources feed each track. Existing six-track scenes keep their
+assignments and start with tracks 7 and 8 empty. Check the routing when adding
+new sources because OBS initially assigns them to every track.
+
+For a stereo instrument on a multi-input Mac interface, use one Audio Input
+Capture source. Disable downmixing on that source, choose the left and right
+inputs for channels 1 and 2, and leave Mono off. Assign the source to the main
+mix and one separate track. This does not change the streaming service's audio
+limits. FLV recording still uses one selected track.
+
 ## Current laptop outputs
 
 | Output | Encoder | Video bitrate | Audio |

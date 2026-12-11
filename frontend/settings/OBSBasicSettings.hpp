@@ -24,6 +24,8 @@
 
 #include <QPointer>
 
+#include <array>
+
 #define VOLUME_METER_DECAY_FAST 23.53
 #define VOLUME_METER_DECAY_MEDIUM 11.76
 #define VOLUME_METER_DECAY_SLOW 8.57
@@ -122,6 +124,16 @@ private:
 	QPointer<QCheckBox> vodTrackCheckbox;
 	QPointer<QWidget> vodTrackContainer;
 	QPointer<QRadioButton> vodTrack[MAX_AUDIO_MIXES];
+
+	std::array<QCheckBox *, MAX_AUDIO_MIXES> simpleRecordingTracks;
+	std::array<QCheckBox *, MAX_AUDIO_MIXES> recordingTracks;
+	std::array<QCheckBox *, MAX_AUDIO_MIXES> ffmpegTracks;
+	std::array<QRadioButton *, MAX_AUDIO_MIXES> flvTracks;
+	std::array<QRadioButton *, MAX_AUDIO_MIXES> streamTracks;
+	std::array<QCheckBox *, MAX_AUDIO_MIXES> multiStreamTracks;
+	std::array<QComboBox *, MAX_AUDIO_MIXES> trackBitrates;
+	std::array<QLabel *, MAX_AUDIO_MIXES> trackBitrateLabels;
+	std::array<QLineEdit *, MAX_AUDIO_MIXES> trackNames;
 
 	QIcon hotkeyConflictIcon;
 
