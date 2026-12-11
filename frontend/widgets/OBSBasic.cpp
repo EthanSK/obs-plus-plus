@@ -1997,9 +1997,11 @@ void OBSBasic::UpdateTitleBar()
 
 	name << " - " << Str("TitleBar.Profile") << ": " << profile;
 	name << " - " << Str("TitleBar.Scenes") << ": " << sceneCollection;
-	const QString releaseDateTime = QLocale(QLocale::English).toString(
-		QDateTime::fromString(QStringLiteral(OBS_PLUS_PLUS_RELEASE_TIMESTAMP), Qt::ISODate).toLocalTime(),
-		"d MMMM yyyy 'at' HH:mm t");
+	const QString releaseDateTime =
+		QLocale(QLocale::English)
+			.toString(QDateTime::fromString(QStringLiteral(OBS_PLUS_PLUS_RELEASE_TIMESTAMP), Qt::ISODate)
+					  .toLocalTime(),
+				  "d MMMM yyyy 'at' HH:mm t");
 	name << " - " << QT_TO_UTF8(QTStr("TitleBar.UpdateReleasedOn").arg(releaseDateTime));
 
 	setWindowTitle(QT_UTF8(name.str().c_str()));
