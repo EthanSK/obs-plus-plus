@@ -5,10 +5,11 @@
 #include <obs.h>
 #include <util/platform.h>
 #include <array>
-#include <atomic>
 #include <cassert>
+#include <chrono>
 #include <cmath>
 #include <dlfcn.h>
+#include <future>
 #include <string>
 
 static_assert(MAX_AUDIO_MIXES == 8 && MAX_OUTPUT_AUDIO_ENCODERS == 8);
@@ -114,18 +115,24 @@ static void record(const std::string &path, unsigned mask)
     check_plugin_buffer(sources.front());
     obs_set_output_source(0, obs_scene_get_source(scene));
 
-    std::atomic<int> result {-999};
+    std::promise<int> stoppedSignal;
+    auto result = stoppedSignal.get_future();
     auto stopped = [](void *data, calldata_t *event) {
-        static_cast<std::atomic<int> *>(data)->store((int) calldata_int(event, "code"));
+        static_cast<std::promise<int> *>(data)->set_value((int) calldata_int(event, "code"));
     };
     auto *signals = obs_output_get_signal_handler(output);
-    signal_handler_connect(signals, "stop", stopped, &result);
+    signal_handler_connect(signals, "stop", stopped, &stoppedSignal);
     assert(obs_output_start(output));
 
     const uint64_t start = os_gettime_ns();
-    for (int frame = 0; frame < 165; ++frame) {
-        const uint64_t timestamp = start + frame * 20000000ULL;
-        os_sleepto_ns(timestamp);
+    // Keep the generated tones 200 ms ahead of the mixer. Scheduling jitter must
+    // not insert gaps or starve the muxer of packets past the stop timestamp.
+    constexpr int lead = 10;
+    constexpr uint64_t period = uint64_t(block) * 1000000000ULL / rate;
+    for (int frame = 0; frame < 165 + lead; ++frame) {
+        const uint64_t timestamp = start + frame * period;
+        if (frame >= lead)
+            os_sleepto_ns(timestamp - lead * period);
         for (int i = 0; i < MAX_AUDIO_MIXES; ++i) {
             float samples[2][block];
             obs_source_audio audio = {};
@@ -144,10 +151,10 @@ static void record(const std::string &path, unsigned mask)
         }
     }
     obs_output_stop(output);
-    for (int i = 0; i < 500 && result.load() == -999; ++i)
-        os_sleep_ms(10);
-    assert(result.load() == OBS_OUTPUT_SUCCESS);
-    signal_handler_disconnect(signals, "stop", stopped, &result);
+    // The helper must close the MKV and exit before the stop signal arrives.
+    assert(result.wait_for(std::chrono::seconds(45)) == std::future_status::ready);
+    assert(result.get() == OBS_OUTPUT_SUCCESS);
+    signal_handler_disconnect(signals, "stop", stopped, &stoppedSignal);
     obs_output_release(output);
     obs_set_output_source(0, nullptr);
     // The main canvas retains public scenes until the frontend removes them.
