@@ -8,7 +8,16 @@
 #include <stdatomic.h>
 #include <dispatch/dispatch.h>
 
+#define MODMIC_PREFIX "AppleUSBAudioEngine:Antlion Audio:Antlion Wireless Microphone:"
+#define PORT_A MODMIC_PREFIX "1234000:1"
+#define PORT_B MODMIC_PREFIX "abcd000:1"
+#define PORT_C MODMIC_PREFIX "5678000:1"
+
 static atomic_bool device_present;
+static atomic_int selected_device;
+static CFStringRef inputs[3];
+static UInt32 input_count;
+static bool wrong_model, not_usb, no_input, lookup_error, has_serial;
 static bool conversion_fails;
 static atomic_int name_queries;
 static atomic_int starts, stops, disposed_units, output_calls, property_updates, joined_threads;
@@ -45,6 +54,16 @@ static OSStatus test_property_size(AudioObjectID object, const AudioObjectProper
 	(void)object;
 	(void)qualifier_size;
 	(void)qualifier;
+	if (input_count) {
+		if (address->mSelector == kAudioHardwarePropertyDevices)
+			*size = input_count * sizeof(AudioDeviceID);
+		else {
+			assert(address->mSelector == kAudioDevicePropertyStreams &&
+			       address->mScope == kAudioDevicePropertyScopeInput);
+			*size = no_input ? 0 : sizeof(AudioStreamID);
+		}
+		return noErr;
+	}
 	*size = address->mSelector == kAudioHardwarePropertyDevices
 			? sizeof(AudioDeviceID)
 			: sizeof(AudioStreamID); // Properties uses one deterministic device, not the live machine's audio hardware.
@@ -57,7 +76,45 @@ static OSStatus test_property(AudioObjectID id, const AudioObjectPropertyAddress
 	(void)id;
 	(void)qualifier_size;
 	(void)qualifier;
-	(void)size;
+	if (input_count) {
+		switch (address->mSelector) {
+		case kAudioHardwarePropertyDeviceForUID: {
+			if (lookup_error)
+				return kAudioHardwareBadDeviceError;
+			AudioValueTranslation *translation = data;
+			CFStringRef requested = *(CFStringRef *)translation->mInputData;
+			*(AudioDeviceID *)translation->mOutputData = kAudioObjectUnknown;
+			for (UInt32 i = 0; i < input_count; i++)
+				if (inputs[i] && CFEqual(requested, inputs[i]))
+					*(AudioDeviceID *)translation->mOutputData = 50 + i;
+			return noErr;
+		}
+		case kAudioHardwarePropertyDevices:
+			assert(*size >= input_count * sizeof(AudioDeviceID));
+			*size = input_count * sizeof(AudioDeviceID);
+			for (UInt32 i = 0; i < input_count; i++)
+				((AudioDeviceID *)data)[i] = 50 + i;
+			return noErr;
+		case kAudioDevicePropertyDeviceUID:
+			assert(id >= 50 && id < 50 + input_count);
+			if (!inputs[id - 50])
+				return kAudioHardwareBadDeviceError;
+			*(CFStringRef *)data = CFRetain(inputs[id - 50]);
+			return noErr;
+		case kAudioDevicePropertyModelUID:
+			*(CFStringRef *)data =
+				CFRetain(wrong_model ? CFSTR("Other") : CFSTR("Antlion Wireless Microphone:2F96:0100"));
+			return noErr;
+		case kAudioObjectPropertySerialNumber:
+			if (!has_serial)
+				return kAudioHardwareUnknownPropertyError;
+			*(CFStringRef *)data = CFRetain(CFSTR("test-serial"));
+			return noErr;
+		case kAudioDevicePropertyTransportType:
+			*(UInt32 *)data = not_usb ? kAudioDeviceTransportTypeVirtual : kAudioDeviceTransportTypeUSB;
+			return noErr;
+		}
+	}
 	if (address->mSelector == kAudioHardwarePropertyDevices) {
 		*(AudioDeviceID *)data = 42;
 		return noErr;
@@ -149,6 +206,8 @@ static OSStatus test_set(AudioUnit unit, AudioUnitPropertyID property, AudioUnit
 	(void)scope;
 	(void)element;
 	(void)size;
+	if (property == kAudioOutputUnitProperty_CurrentDevice)
+		selected_device = *(const AudioDeviceID *)value;
 	if (property == kAudioOutputUnitProperty_SetInputCallback)
 		((struct test_unit *)unit)->callback = *(const AURenderCallbackStruct *)value;
 	return noErr;
@@ -655,6 +714,112 @@ static void test_reconnect_delay_and_absent_retry(void)
 	puts("PASS: default-device notifications preserve reconnect delay; absent devices retry and recover without changing the saved UID");
 }
 
+static void check_modmic_properties(struct coreaudio_data *capture, bool enabled)
+{
+	obs_properties_t *props = coreaudio_properties(true, capture);
+	obs_property_t *devices = obs_properties_get(props, "device_id");
+	size_t found = 0;
+	for (size_t i = 0; i < obs_property_list_item_count(devices); i++) {
+		if (strcmp(obs_property_list_item_string(devices, i), PORT_A) == 0) {
+			assert(obs_property_list_item_disabled(devices, i) == !enabled);
+			found++;
+		}
+	}
+	assert(found == 1); // A missing list entry would let Properties silently select Default.
+	obs_properties_destroy(props);
+}
+
+static void test_modmic_recovery(void)
+{
+	long baseline = bnum_allocs();
+	inputs[0] = CFSTR("Soundcore");
+	inputs[1] = CFSTR(PORT_B);
+	inputs[2] = CFSTR(PORT_A);
+	input_count = 3;
+	struct coreaudio_data probe = {.input = true, .device_uid = PORT_A, .configured_device_uid = PORT_A};
+	pthread_mutex_init(&probe.mutex, NULL);
+	assert(find_device_id_by_uid(&probe) && probe.device_id == 52 && !probe.moved_uid);
+	inputs[2] = CFSTR(PORT_C);
+	assert(!find_device_id_by_uid(&probe) && probe.device_id == kAudioObjectUnknown);
+	check_modmic_properties(&probe, false);
+	inputs[2] = NULL;
+	assert(!find_device_id_by_uid(&probe)); // Partial inventory.
+	input_count = 1;
+	assert(!find_device_id_by_uid(&probe)); // Only the unrelated input is present.
+	input_count = 2;
+	probe.input = false;
+	assert(!find_device_id_by_uid(&probe));
+	probe.input = true;
+	probe.device_uid = "Other microphone";
+	assert(!find_device_id_by_uid(&probe));
+	probe.device_uid = PORT_A;
+	inputs[1] = CFSTR(MODMIC_PREFIX "abcd000:2");
+	assert(!find_device_id_by_uid(&probe));
+	inputs[1] = CFSTR(MODMIC_PREFIX "not-a-location:1");
+	assert(!find_device_id_by_uid(&probe));
+	inputs[1] = CFSTR(PORT_B);
+	bool *failures[] = {&wrong_model, &not_usb, &no_input, &lookup_error, &has_serial};
+	for (size_t i = 0; i < sizeof(failures) / sizeof(*failures); i++) {
+		*failures[i] = true;
+		assert(!find_device_id_by_uid(&probe) && !probe.moved_uid);
+		*failures[i] = false;
+	}
+	pthread_mutex_destroy(&probe.mutex);
+	puts("PASS: ModMic exact UID wins; absent, ambiguous, incomplete, unrelated and invalid inputs stay unbound");
+
+	obs_data_t *settings = make_settings(PORT_A);
+	obs_data_set_bool(settings, "enable_downmix", false);
+	char *key = sanitize_device_name(PORT_A);
+	char channel[128];
+	snprintf(channel, sizeof(channel), "output-%s-1", key);
+	bfree(key);
+	obs_data_set_int(settings, channel, 2);
+	for (int restart = 0; restart < 2; restart++) {
+		struct coreaudio_data *capture = coreaudio_create(settings, (obs_source_t *)1, true);
+		wait_ready(capture);
+		assert(selected_device == 51 && capture->moved_uid && strcmp(capture->moved_uid, PORT_B) == 0);
+		assert(capture->channel_map[0] == 1 && !capture->enable_downmix);
+		check_modmic_properties(capture, true);
+
+		AudioObjectPropertyAddress change = {kAudioDevicePropertyDeviceIsAlive, kAudioObjectPropertyScopeGlobal,
+						     kAudioObjectPropertyElementMain};
+		inputs[1] = CFSTR(PORT_C);
+		notification_callback(51, 1, &change, capture);
+		wait_ready(capture);
+		assert(capture->moved_uid && strcmp(capture->moved_uid, PORT_C) == 0);
+		if (restart) {
+			// Explicitly selecting another device supersedes the current ModMic recovery.
+			obs_data_t *manual = make_settings("manual-input");
+			inputs[0] = CFSTR("manual-input");
+			coreaudio_update(capture, manual);
+			wait_ready(capture);
+			assert(selected_device == 50 && !capture->moved_uid);
+			obs_data_release(manual);
+			coreaudio_update(capture, settings);
+			wait_ready(capture);
+			assert(selected_device == 51 && capture->moved_uid && strcmp(capture->moved_uid, PORT_C) == 0);
+		}
+		inputs[1] = CFSTR(PORT_B);
+		inputs[2] = CFSTR(PORT_A);
+		input_count = 3;
+		notification_callback(51, 1, &change, capture);
+		wait_ready(capture);
+		assert(selected_device == 52 && !capture->moved_uid);
+		assert(strcmp(obs_data_get_string(settings, "device_id"), PORT_A) == 0);
+		assert(capture->channel_map[0] == 1 && strcmp(capture->configured_device_uid, PORT_A) == 0);
+		coreaudio_destroy(capture);
+		assert(os_event_timedwait(worker_finished, 3000) == 0);
+		drain_ui_tasks();
+		coreaudio_reap_workers(false);
+		assert(!workers);
+		input_count = 2;
+	}
+	obs_data_release(settings);
+	input_count = 0;
+	assert(bnum_allocs() == baseline);
+	puts("PASS: ModMic worker follows repeated USB moves, returns to exact ID and restarts with original settings and channels");
+}
+
 static void test_multiple_blocked_sources(void)
 {
 	struct coreaudio_data *captures[25];
@@ -750,6 +915,7 @@ int main(void)
 	test_output_dedup();
 	test_output_default_channels();
 	test_reconnect_delay_and_absent_retry();
+	test_modmic_recovery();
 	test_multiple_blocked_sources();
 	drain_ui_tasks();
 	int joins_before = joined_threads;

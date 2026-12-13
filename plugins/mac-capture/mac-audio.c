@@ -36,6 +36,7 @@
 struct coreaudio_data {
 	char *device_name;
 	char *device_uid;
+	char *moved_uid; // Runtime resolution; leave the saved selection and its channel-map keys intact.
 	AudioUnit unit;
 	AudioDeviceID device_id;
 	AudioBufferList *buf_list;
@@ -164,7 +165,6 @@ static bool get_default_output_device(struct coreaudio_data *ca)
 static bool find_device_id_by_uid(struct coreaudio_data *ca)
 {
 	UInt32 size = sizeof(AudioDeviceID);
-	CFStringRef cf_uid = NULL;
 	CFStringRef qual = NULL;
 	UInt32 qual_size = 0;
 	OSStatus stat;
@@ -176,6 +176,8 @@ static bool find_device_id_by_uid(struct coreaudio_data *ca)
 	if (!ca->device_uid)
 		ca->device_uid = bstrdup("default");
 
+	bfree(ca->moved_uid);
+	ca->moved_uid = NULL;
 	ca->default_device = false;
 	ca->no_devices = false;
 
@@ -191,8 +193,6 @@ static bool find_device_id_by_uid(struct coreaudio_data *ca)
 		}
 	}
 
-	cf_uid = CFStringCreateWithCString(NULL, ca->device_uid, kCFStringEncodingUTF8);
-
 	if (ca->default_device) {
 		ca->device_id = kAudioObjectUnknown;
 		addr.mSelector = kAudioHardwarePropertyDefaultInputDevice;
@@ -200,11 +200,8 @@ static bool find_device_id_by_uid(struct coreaudio_data *ca)
 						  &ca->device_id);
 		success = (stat == noErr && ca->device_id != kAudioObjectUnknown);
 	} else {
-		success = coreaudio_get_device_id(cf_uid, &ca->device_id);
+		success = coreaudio_get_device_id(ca->device_uid, &ca->device_id, ca->input ? &ca->moved_uid : NULL);
 	}
-
-	if (cf_uid)
-		CFRelease(cf_uid);
 
 	return success;
 }
@@ -670,7 +667,8 @@ static bool coreaudio_start(struct coreaudio_data *ca)
 		return true;
 
 	uint64_t started = os_gettime_ns();
-	blog(LOG_INFO, "coreaudio: starting device '%s' (uid: %s) on audio worker", ca->device_name, ca->device_uid);
+	blog(LOG_INFO, "coreaudio: starting device '%s' (uid: %s) on audio worker", ca->device_name,
+	     ca->moved_uid ? ca->moved_uid : ca->device_uid);
 	stat = AudioOutputUnitStart(ca->unit);
 	uint64_t elapsed_ms = (os_gettime_ns() - started) / 1000000;
 	if (elapsed_ms >= 1000)
@@ -963,6 +961,8 @@ static void *coreaudio_worker(void *data)
 	ca->device_name = NULL;
 	bfree(ca->device_uid);
 	ca->device_uid = NULL;
+	bfree(ca->moved_uid);
+	ca->moved_uid = NULL;
 	bfree(ca->configured_device_uid);
 	ca->configured_device_uid = NULL;
 	pthread_mutex_unlock(&ca->mutex);
@@ -1208,10 +1208,31 @@ static obs_properties_t *coreaudio_properties(bool input, void *data)
 	if (devices.items.num)
 		obs_property_list_add_string(property, TEXT_DEVICE_DEFAULT, "default");
 
+	// Properties selects the first item (Default) if the configured UID is missing. Keep it
+	// selectable under the resolved input's name, or disabled while waiting for a unique match.
+	if (ca && input)
+		pthread_mutex_lock(&ca->mutex);
+	const char *saved = ca && input ? ca->configured_device_uid : NULL;
+	bool missing = coreaudio_is_modmic_uid(saved);
+	for (size_t i = 0; missing && i < devices.items.num; i++)
+		if (strcmp(devices.items.array[i].value.array, saved) == 0)
+			missing = false;
+
 	for (size_t i = 0; i < devices.items.num; i++) {
 		struct device_item *item = devices.items.array + i;
-		obs_property_list_add_string(property, item->name.array, item->value.array);
+		const char *value = item->value.array;
+		if (missing && ca->properties_ready && ca->moved_uid && strcmp(value, ca->moved_uid) == 0) {
+			value = saved;
+			missing = false;
+		}
+		obs_property_list_add_string(property, item->name.array, value);
 	}
+	if (missing) {
+		size_t idx = obs_property_list_add_string(property, saved, saved);
+		obs_property_list_item_disable(property, idx, true);
+	}
+	if (ca && input)
+		pthread_mutex_unlock(&ca->mutex);
 
 	obs_property_set_modified_callback2(property, coreaudio_device_changed, ca);
 

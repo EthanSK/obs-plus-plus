@@ -33,4 +33,5 @@ static inline void device_list_add(struct device_list *list, struct device_item 
 }
 
 extern void coreaudio_enum_devices(struct device_list *list, bool input);
-extern bool coreaudio_get_device_id(CFStringRef uid, AudioDeviceID *id);
+extern bool coreaudio_is_modmic_uid(const char *uid);
+extern bool coreaudio_get_device_id(const char *uid, AudioDeviceID *id, char **moved_uid);
