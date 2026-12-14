@@ -23,8 +23,6 @@
 #include <dialogs/OBSBasicFilters.hpp>
 #include <dialogs/OBSBasicSourceSelect.hpp>
 
-extern void undo_redo(const std::string &data);
-
 void OBSBasic::on_actionCopyTransform_triggered()
 {
 	OBSSceneItem item = GetCurrentSceneItem();
@@ -59,12 +57,7 @@ void OBSBasic::on_actionPasteTransform_triggered()
 
 	obs_scene_enum_items(GetCurrentScene(), func, nullptr);
 
-	OBSDataAutoRelease rwrapper = obs_scene_save_transform_states(GetCurrentScene(), false);
-
-	std::string undo_data(obs_data_get_json(wrapper));
-	std::string redo_data(obs_data_get_json(rwrapper));
-	undo_s.add_action(QTStr("Undo.Transform.Paste").arg(obs_source_get_name(GetCurrentSceneSource())), undo_redo,
-			  undo_redo, undo_data, redo_data);
+	FinishTransform(wrapper, "Undo.Transform.Paste");
 }
 
 void OBSBasic::on_actionCopySource_triggered()

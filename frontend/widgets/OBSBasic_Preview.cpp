@@ -28,8 +28,6 @@
 
 #include <sstream>
 
-extern void undo_redo(const std::string &data);
-
 using namespace std;
 
 void OBSBasic::InitPrimitives()
@@ -359,33 +357,9 @@ void OBSBasic::Nudge(int dist, MoveDir dir)
 		break;
 	}
 
-	if (!recent_nudge) {
-		recent_nudge = true;
-		OBSDataAutoRelease wrapper = obs_scene_save_transform_states(GetCurrentScene(), true);
-		std::string undo_data(obs_data_get_json(wrapper));
-
-		nudge_timer = new QTimer;
-		QObject::connect(nudge_timer, &QTimer::timeout, this, [this, &recent_nudge = recent_nudge, undo_data]() {
-			OBSDataAutoRelease rwrapper = obs_scene_save_transform_states(GetCurrentScene(), true);
-			std::string redo_data(obs_data_get_json(rwrapper));
-
-			undo_s.add_action(QTStr("Undo.Transform").arg(obs_source_get_name(GetCurrentSceneSource())),
-					  undo_redo, undo_redo, undo_data, redo_data);
-
-			recent_nudge = false;
-		});
-		connect(nudge_timer, &QTimer::timeout, nudge_timer, &QTimer::deleteLater);
-		nudge_timer->setSingleShot(true);
-	}
-
-	if (nudge_timer) {
-		nudge_timer->stop();
-		nudge_timer->start(1000);
-	} else {
-		blog(LOG_ERROR, "No nudge timer!");
-	}
-
+	OBSDataAutoRelease before = obs_scene_save_transform_states(GetCurrentScene(), true);
 	obs_scene_enum_items(GetCurrentScene(), nudge_callback, &offset);
+	FinishTransform(before, "Undo.Transform", true, "nudge");
 }
 
 void OBSBasic::on_actionLockPreview_triggered()

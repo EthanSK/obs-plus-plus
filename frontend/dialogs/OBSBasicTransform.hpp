@@ -24,8 +24,6 @@ private:
 	OBSSceneItem item;
 	std::vector<OBSSignal> sigs;
 
-	std::string undo_data;
-
 	bool ignoreTransformSignal = false;
 	bool ignoreItemChange = false;
 
@@ -56,7 +54,6 @@ private slots:
 
 public:
 	OBSBasicTransform(OBSSceneItem item, OBSBasic *parent);
-	~OBSBasicTransform();
 
 public slots:
 	void onSceneChanged(QListWidgetItem *current, QListWidgetItem *prev);

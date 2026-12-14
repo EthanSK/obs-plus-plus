@@ -430,6 +430,13 @@ OBSBasic::OBSBasic(QWidget *parent) : OBSMainWindow(parent), undo_s(ui), ui(new 
 
 	ui->actionMainUndo->setShortcutContext(Qt::ApplicationShortcut);
 	ui->actionMainRedo->setShortcutContext(Qt::ApplicationShortcut);
+	undo_s.bind_canvas(ui->preview, [this]() -> std::string {
+		auto source = GetCurrentSceneSource();
+		if (!source || !ui->preview->CanUndoTransform()) {
+			return {};
+		}
+		return obs_source_get_uuid(source);
+	});
 
 	QPoint curPos;
 
