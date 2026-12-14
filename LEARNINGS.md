@@ -162,6 +162,17 @@ cannot supply high-resolution formats that the USB 2.0 endpoint does not
 advertise. Preserve the existing source and only rebind its device and format
 after verifying the intended endpoint has returned.
 
+On this Live Gamer Ultra 2.1 the video ID combines the USB location with
+vendor/product 07ca:2553. Changing ports changed the location even with a
+healthy 5 Gbps link. The USB serial stayed the same. The fast capture source
+learns a fingerprint on a successful exact selection, then requires that
+unique fingerprint and the saved mode to follow the card to a different port.
+A legacy scene with a missing device and no fingerprint needs a confirmed
+selection first. Check the active input, program picture and recording status
+independently. A running muxer does not prove the screen is visible.
+Run `test/osx/run-resource-lifetime-tests.sh` with the build and a disposable
+output directory for simulated moves, delayed formats and conflicting choices.
+
 The card's internal RGB/HID hub can also appear as `USB 2.0 Hub@00100000`
 (Terminus `1a40:0101`) while video is working over a separate SuperSpeed
 endpoint. Do not identify that hub as Ethan's external dock or HDMI splitter

@@ -137,9 +137,15 @@ static obs_properties_t *av_capture_properties(void *av_capture)
 static void av_capture_update(void *av_capture, obs_data_t *settings)
 {
     OBSAVCapture *capture = (__bridge OBSAVCapture *) (av_capture);
-    capture.captureInfo->settings = settings;
-
-    [capture updateSessionwithError:NULL];
+    // libobs updates the source's settings in place. Queue device edits with startup and hotplug rather
+    // than waiting on a session which may itself need the graphics lock held by the video thread.
+    __weak OBSAVCapture *weakCapture = capture;
+    dispatch_async(capture.sessionQueue, ^{
+        OBSAVCapture *instance = weakCapture;
+        if (instance.captureInfo && instance.captureInfo->settings == settings) {
+            [instance updateSessionwithError:NULL];
+        }
+    });
 }
 
 static void av_fast_capture_tick(void *av_capture, float seconds __unused)
@@ -147,38 +153,34 @@ static void av_fast_capture_tick(void *av_capture, float seconds __unused)
     OBSAVCapture *capture = (__bridge OBSAVCapture *) (av_capture);
     OBSAVCaptureInfo *capture_info = capture.captureInfo;
 
-    if (!capture_info->currentSurface) {
-        return;
-    }
-
     if (!obs_source_showing(capture_info->source)) {
         return;
     }
 
+    obs_enter_graphics();
+    pthread_mutex_lock(&capture_info->mutex);
+    IOSurfaceRef current = capture_info->currentSurface;
     IOSurfaceRef previousSurface = capture_info->previousSurface;
-
-    if (pthread_mutex_lock(&capture_info->mutex)) {
-        return;
+    if (current) {
+        capture_info->previousSurface = current;
+        capture_info->currentSurface = NULL;
     }
-
-    capture_info->previousSurface = capture_info->currentSurface;
-    capture_info->currentSurface = NULL;
     pthread_mutex_unlock(&capture_info->mutex);
-
-    if (previousSurface == capture_info->previousSurface) {
+    if (!current) {
+        obs_leave_graphics();
         return;
     }
 
-    if (capture_info->previousSurface) {
-        obs_enter_graphics();
+    if (previousSurface != current || !capture_info->texture) {
         if (capture_info->texture) {
-            gs_texture_rebind_iosurface(capture_info->texture, capture_info->previousSurface);
+            gs_texture_rebind_iosurface(capture_info->texture, current);
         } else {
-            capture_info->texture = gs_texture_create_from_iosurface(capture_info->previousSurface);
+            capture_info->texture = gs_texture_create_from_iosurface(current);
         }
-        obs_leave_graphics();
     }
+    obs_leave_graphics();
 
+    // Even if the two pointers are equal, each delivery acquired its own reference.
     if (previousSurface) {
         IOSurfaceDecrementUseCount(previousSurface);
         CFRelease(previousSurface);
@@ -242,13 +244,17 @@ static void av_capture_destroy(void *av_capture)
     if (!capture) {
         return;
     }
+    [[NSNotificationCenter defaultCenter] removeObserver:capture];
     /// It is possible that the source's serial queue is still creating this source, so perform destruction
     /// synchronously on that queue to ensure the source is fully initialized before being destroyed.
     dispatch_sync(capture.sessionQueue, ^{
         OBSAVCaptureInfo *capture_info = capture.captureInfo;
 
+        [capture stopWaitingForFormats];
         [capture stopCaptureSession];
-        [capture.deviceInput.device unlockForConfiguration];
+        if (capture.isDeviceLocked) {
+            [capture.deviceInput.device unlockForConfiguration];
+        }
 
         if (capture_info->isFastPath) {
             pthread_mutex_destroy(&capture_info->mutex);
@@ -268,6 +274,7 @@ static void av_capture_destroy(void *av_capture)
             capture_info->sampleBufferDescription = NULL;
         }
 
+        capture.captureInfo = NULL;
         bfree(capture_info);
 
         CFBridgingRelease((__bridge CFTypeRef _Nullable)(capture));

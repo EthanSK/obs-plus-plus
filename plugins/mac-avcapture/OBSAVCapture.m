@@ -6,10 +6,19 @@
 //
 
 #import "OBSAVCapture.h"
+#import "OBSAVCaptureCard.h"
 #import "AVCaptureDeviceFormat+OBSListable.h"
 
 /// The maximum number of frame rate ranges to show complete information for before providing a more generic description of the supported frame rates inside of a device format description.
 static const UInt32 kMaxFrameRateRangesInDescription = 10;
+
+static char cardFormatsContext;
+static const char *const cardBindingKey = "capture_card_binding";
+
+@interface OBSAVCapture ()
+@property (nonatomic) OBSAVCaptureCard *selectedCard;
+@property (nonatomic) AVCaptureDevice *pendingFormatsDevice;
+@end
 
 @implementation OBSAVCapture
 
@@ -49,21 +58,8 @@ static const UInt32 kMaxFrameRateRangesInDescription = 10;
         OBSAVCaptureVideoInfo newInfo = {0};
         _videoInfo = newInfo;
 
-        [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(deviceDisconnected:)
-                                                     name:AVCaptureDeviceWasDisconnectedNotification
-                                                   object:nil];
-
-        [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(deviceConnected:)
-                                                     name:AVCaptureDeviceWasConnectedNotification
-                                                   object:nil];
-
         if (capture_info) {
             _captureInfo = capture_info;
-
-            NSString *UUID = [OBSAVCapture stringFromSettings:_captureInfo->settings withSetting:@"device"];
-            NSString *presetName = [OBSAVCapture stringFromSettings:_captureInfo->settings withSetting:@"preset"];
-
-            BOOL isPresetEnabled = obs_data_get_bool(_captureInfo->settings, "use_preset");
 
             if (capture_info->isFastPath) {
                 _isFastPath = YES;
@@ -74,6 +70,14 @@ static const UInt32 kMaxFrameRateRangesInDescription = 10;
                 obs_source_set_async_unbuffered(_captureInfo->source, !isBufferingEnabled);
             }
 
+            [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(deviceDisconnected:)
+                                                         name:AVCaptureDeviceWasDisconnectedNotification
+                                                       object:nil];
+
+            [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(deviceConnected:)
+                                                         name:AVCaptureDeviceWasConnectedNotification
+                                                       object:nil];
+
             __weak OBSAVCapture *weakSelf = self;
 
             dispatch_async(_sessionQueue, ^{
@@ -82,19 +86,7 @@ static const UInt32 kMaxFrameRateRangesInDescription = 10;
                 OBSAVCapture *instance = weakSelf;
 
                 if ([instance createSession:&error]) {
-                    if ([instance switchCaptureDevice:UUID withError:nil]) {
-                        BOOL isSessionConfigured = NO;
-
-                        if (isPresetEnabled) {
-                            isSessionConfigured = [instance configureSessionWithPreset:presetName withError:nil];
-                        } else {
-                            isSessionConfigured = [instance configureSession:nil];
-                        }
-
-                        if (isSessionConfigured) {
-                            [instance startCaptureSession];
-                        }
-                    }
+                    [instance openSelectedDevice];
                 } else {
                     [instance AVCaptureLog:LOG_ERROR
                             withFormat:@"%@", error.localizedDescription ?: @"Unable to create capture session"];
@@ -191,24 +183,127 @@ static const UInt32 kMaxFrameRateRangesInDescription = 10;
     return YES;
 }
 
-- (BOOL)switchCaptureDevice:(NSString *)uuid withError:(NSError *__autoreleasing *)error
+- (NSString *)selectedDeviceID
 {
-    AVCaptureDevice *device = [AVCaptureDevice deviceWithUniqueID:uuid];
+    return [OBSAVCapture stringFromSettings:self.captureInfo->settings withSetting:@"device"];
+}
 
-    if (self.deviceInput.device || !device) {
+- (void)openSelectedDevice
+{
+    NSError *error = nil;
+    if (![self switchCaptureDevice:self.selectedDeviceID withError:&error]) {
+        if (error) {
+            [self AVCaptureLog:LOG_ERROR withFormat:@"%@", error.localizedDescription];
+        }
+        return;
+    }
+
+    BOOL preset = !self.isFastPath && obs_data_get_bool(self.captureInfo->settings, "use_preset");
+    NSString *name = [OBSAVCapture stringFromSettings:self.captureInfo->settings withSetting:@"preset"];
+    BOOL ready = preset ? [self configureSessionWithPreset:name withError:&error] : [self configureSession:&error];
+    if (ready) {
+        [self startCaptureSession];
+    } else {
+        [self AVCaptureLog:LOG_ERROR
+                withFormat:@"%@", error.localizedDescription ?: @"Unable to configure capture device"];
+    }
+}
+
+// A USB connect can precede the video formats. Observe AVFoundation instead of polling or
+// substituting a smaller format. Only the still-selected, unstarted card can resume.
+- (void)stopWaitingForFormats
+{
+    [self.pendingFormatsDevice removeObserver:self forKeyPath:@"formats" context:&cardFormatsContext];
+    self.pendingFormatsDevice = nil;
+}
+
+- (void)observeValueForKeyPath:(NSString *)keyPath
+                      ofObject:(id)object
+                        change:(NSDictionary *)change
+                       context:(void *)context
+{
+    if (context != &cardFormatsContext) {
+        [super observeValueForKeyPath:keyPath ofObject:object change:change context:context];
+        return;
+    }
+
+    __weak OBSAVCapture *weakSelf = self;
+    dispatch_async(self.sessionQueue, ^{
+        OBSAVCapture *instance = weakSelf;
+        if (instance.captureInfo && instance.pendingFormatsDevice == object &&
+            instance.pendingFormatsDevice.connected &&
+            [instance.selectedDeviceID isEqualToString:instance.deviceUUID]) {
+            [instance openSelectedDevice];
+            obs_source_update_properties(instance.captureInfo->source);
+        }
+    });
+}
+
+- (void)removeCurrentDevice
+{
+    [self stopWaitingForFormats];
+    if (self.deviceInput) {
         [self stopCaptureSession];
         [self.session removeInput:self.deviceInput];
-
-        [self.deviceInput.device unlockForConfiguration];
+        if (self.isDeviceLocked) {
+            [self.deviceInput.device unlockForConfiguration];
+        }
         self.deviceInput = nil;
         self.isDeviceLocked = NO;
         self.presetFormat = nil;
     }
+    self.selectedCard = nil;
+}
+
+- (AVCaptureDevice *)deviceForSelection:(NSString *)uuid
+{
+    if (!self.isFastPath) {
+        return [AVCaptureDevice deviceWithUniqueID:uuid];
+    }
+
+    obs_data_t *settings = self.captureInfo->settings;
+    NSString *binding = @(obs_data_get_string(settings, cardBindingKey));
+    BOOL bound = [binding hasPrefix:[uuid stringByAppendingString:@":"]];
+    if (binding.length && !bound) {
+        // An explicit switch (including "no device") supersedes the old card.
+        obs_data_unset_user_value(settings, cardBindingKey);
+    }
+    if (![OBSAVCaptureCard isCardID:uuid]) {
+        return [AVCaptureDevice deviceWithUniqueID:uuid];
+    }
+
+    OBSAVCaptureCard *card = [OBSAVCaptureCard uniqueCardForID:uuid binding:binding
+                                                         cards:OBSAVCaptureCard.connectedCards];
+    if (!card) {
+        // A legacy scene can learn from an exact selection, never from a similar device on another port.
+        return bound ? nil : [AVCaptureDevice deviceWithUniqueID:uuid];
+    }
+
+    AVCaptureDevice *device = [AVCaptureDevice deviceWithUniqueID:card.deviceID];
+    if (!device.connected || ![device hasMediaType:AVMediaTypeVideo] ||
+        ![device.localizedName isEqualToString:@"Live Gamer Ultra 2.1-Video"]) {
+        return bound ? nil : device;
+    }
+    if (![card.deviceID isEqualToString:uuid] &&
+        (!card.superSpeed || !obs_data_get_string(settings, "supported_format")[0])) {
+        [self AVCaptureLog:LOG_WARNING withFormat:@"Cannot recover capture card without SuperSpeed and a saved format"];
+        return nil;
+    }
+    self.selectedCard = card;
+    self.pendingFormatsDevice = device;
+    [device addObserver:self forKeyPath:@"formats" options:0 context:&cardFormatsContext];
+    return device;
+}
+
+- (BOOL)switchCaptureDevice:(NSString *)uuid withError:(NSError *__autoreleasing *)error
+{
+    [self removeCurrentDevice];
+    self.deviceUUID = uuid;
+    AVCaptureDevice *device = [self deviceForSelection:uuid];
 
     if (!device) {
         if (uuid.length < 1) {
             [self AVCaptureLog:LOG_INFO withFormat:@"No device selected"];
-            self.deviceUUID = uuid;
             return NO;
         } else {
             [self AVCaptureLog:LOG_WARNING withFormat:@"Unable to initialize device with unique ID '%@'", uuid];
@@ -216,13 +311,13 @@ static const UInt32 kMaxFrameRateRangesInDescription = 10;
         }
     }
 
-    const char *deviceName = device.localizedName.UTF8String;
-    obs_data_set_string(self.captureInfo->settings, "device_name", deviceName);
-    obs_data_set_string(self.captureInfo->settings, "device", device.uniqueID.UTF8String);
-
+    if (![self.selectedDeviceID isEqualToString:uuid]) {
+        return NO;
+    }
+    if (!self.selectedCard) {
+        obs_data_set_string(self.captureInfo->settings, "device_name", device.localizedName.UTF8String);
+    }
     [self AVCaptureLog:LOG_INFO withFormat:@"Selected device '%@'", device.localizedName];
-
-    self.deviceUUID = device.uniqueID;
 
     BOOL isAudioSupported = [device hasMediaType:AVMediaTypeAudio] || [device hasMediaType:AVMediaTypeMuxed];
 
@@ -267,6 +362,7 @@ static const UInt32 kMaxFrameRateRangesInDescription = 10;
         }
 
         [self.session removeInput:deviceInput];
+        self.deviceInput = nil;
         [self.session commitConfiguration];
         return NO;
     }
@@ -312,10 +408,43 @@ static const UInt32 kMaxFrameRateRangesInDescription = 10;
     return YES;
 }
 
+- (BOOL)isMovingCard
+{
+    return self.selectedCard && ![self.selectedCard.deviceID isEqualToString:self.deviceUUID];
+}
+
 - (void)startCaptureSession
 {
+    if (!self.deviceInput || ![self.selectedDeviceID isEqualToString:self.deviceUUID]) {
+        return;
+    }
+    [self stopWaitingForFormats];
     if (!self.session.running) {
         [self.session startRunning];
+    }
+
+    OBSAVCaptureCard *card = self.selectedCard;
+    if (![self.selectedDeviceID isEqualToString:self.deviceUUID]) {
+        [self removeCurrentDevice];
+        return;
+    }
+    if (!card || !self.session.running || !self.deviceInput.device.connected) {
+        return;
+    }
+
+    // Only commit a port move after the selected mode starts, and never overwrite a newer manual choice.
+    obs_data_t *settings = self.captureInfo->settings;
+    NSString *previous = self.deviceUUID;
+    if (self.isMovingCard) {
+        obs_data_set_string(settings, "device", card.deviceID.UTF8String);
+        self.deviceUUID = card.deviceID;
+    }
+    obs_data_set_string(settings, "device_name", self.deviceInput.device.localizedName.UTF8String);
+    obs_data_set_string(settings, cardBindingKey, card.binding.UTF8String);
+    if (![previous isEqualToString:card.deviceID]) {
+        [self AVCaptureLog:LOG_INFO
+                withFormat:@"Recovered capture card after USB port change (%@ -> %@)", previous, card.deviceID];
+        obs_source_update_properties(self.captureInfo->source);
     }
 }
 
@@ -325,25 +454,37 @@ static const UInt32 kMaxFrameRateRangesInDescription = 10;
         [self.session stopRunning];
     }
 
-    if (self.captureInfo->isFastPath) {
-        if (self.captureInfo->texture) {
-            obs_enter_graphics();
-            gs_texture_destroy(self.captureInfo->texture);
-            obs_leave_graphics();
+    // Complete any outstanding delivery before reusing the session or freeing the source.
+    if (self.videoQueue) {
+        dispatch_sync(self.videoQueue, ^ {
+                      });
+    }
+    if (self.audioQueue) {
+        dispatch_sync(self.audioQueue, ^ {
+                      });
+    }
 
+    if (self.captureInfo->isFastPath) {
+        // Match the tick's lock order. A port change can land while a frame is being handed to the GPU.
+        obs_enter_graphics();
+        pthread_mutex_lock(&self.captureInfo->mutex);
+        IOSurfaceRef current = self.captureInfo->currentSurface;
+        IOSurfaceRef previous = self.captureInfo->previousSurface;
+        self.captureInfo->currentSurface = NULL;
+        self.captureInfo->previousSurface = NULL;
+        pthread_mutex_unlock(&self.captureInfo->mutex);
+        if (self.captureInfo->texture) {
+            gs_texture_destroy(self.captureInfo->texture);
             self.captureInfo->texture = NULL;
         }
-
-        if (self.captureInfo->currentSurface) {
-            IOSurfaceDecrementUseCount(self.captureInfo->currentSurface);
-            CFRelease(self.captureInfo->currentSurface);
-            self.captureInfo->currentSurface = NULL;
+        obs_leave_graphics();
+        if (current) {
+            IOSurfaceDecrementUseCount(current);
+            CFRelease(current);
         }
-
-        if (self.captureInfo->previousSurface) {
-            IOSurfaceDecrementUseCount(self.captureInfo->previousSurface);
-            CFRelease(self.captureInfo->previousSurface);
-            self.captureInfo->previousSurface = NULL;
+        if (previous) {
+            IOSurfaceDecrementUseCount(previous);
+            CFRelease(previous);
         }
     } else {
         if (self.captureInfo->source) {
@@ -418,6 +559,9 @@ static const UInt32 kMaxFrameRateRangesInDescription = 10;
     OBSAVCaptureMediaFPS fps;
     if (!obs_data_get_frames_per_second(self.captureInfo->settings, "frame_rate", &fps, NULL)) {
         [self AVCaptureLog:LOG_DEBUG withFormat:@"No valid framerate found in settings"];
+        if (self.isMovingCard) {
+            return NO;
+        }
 
         AVCaptureDeviceFormat *lastFormat = [self.deviceInput.device.formats lastObject];
 
@@ -498,6 +642,11 @@ static const UInt32 kMaxFrameRateRangesInDescription = 10;
         }
     }
 
+    if (!fpsSupported && self.isMovingCard) {
+        [self AVCaptureLog:LOG_WARNING withFormat:@"Capture card no longer offers the saved frame rate"];
+        return NO;
+    }
+
     if (!fpsSupported) {
         OBSAVCaptureMediaFPS fallbackFPS = [OBSAVCapture fallbackFrameRateForFormat:format];
         if (fallbackFPS.denominator > 0 && fallbackFPS.numerator > 0) {
@@ -520,9 +669,12 @@ static const UInt32 kMaxFrameRateRangesInDescription = 10;
 
     [self.session beginConfiguration];
 
-    self.isDeviceLocked = [self.deviceInput.device lockForConfiguration:error];
+    if (!self.isDeviceLocked) {
+        self.isDeviceLocked = [self.deviceInput.device lockForConfiguration:error];
+    }
 
     if (!self.isDeviceLocked) {
+        [self.session commitConfiguration];
         [self AVCaptureLog:LOG_WARNING withFormat:@"Could not lock device for configuration"];
         return NO;
     }
@@ -615,7 +767,7 @@ static const UInt32 kMaxFrameRateRangesInDescription = 10;
 
     BOOL updateSession = YES;
 
-    if (![self.deviceUUID isEqualToString:newDeviceUUID]) {
+    if (!self.deviceInput || self.pendingFormatsDevice || ![self.deviceUUID isEqualToString:newDeviceUUID]) {
         if (![self switchCaptureDevice:newDeviceUUID withError:error]) {
             obs_source_update_properties(self.captureInfo->source);
             return NO;
@@ -634,10 +786,7 @@ static const UInt32 kMaxFrameRateRangesInDescription = 10;
             }
         }
 
-        __weak OBSAVCapture *weakSelf = self;
-        dispatch_async(self.sessionQueue, ^{
-            [weakSelf startCaptureSession];
-        });
+        [self startCaptureSession];
     }
 
     BOOL isAudioAvailable = [self.deviceInput.device hasMediaType:AVMediaTypeAudio] ||
@@ -1142,84 +1291,50 @@ static const UInt32 kMaxFrameRateRangesInDescription = 10;
 - (void)deviceConnected:(NSNotification *)notification
 {
     AVCaptureDevice *device = notification.object;
-
-    if (!device) {
-        return;
-    }
-
-    obs_source_update_properties(self.captureInfo->source);
-
-    [self AVCaptureLog:LOG_INFO
-            withFormat:@"Received connect event for device '%@' (UUID %@)", device.localizedName, device.uniqueID];
-
-    if (![[device uniqueID] isEqualTo:self.deviceUUID]) {
-        return;
-    }
-
-    NSError *error = nil; // A USB camera can reconnect before its formats return, so failure logging must handle a missing NSError.
-    NSString *presetName = [OBSAVCapture stringFromSettings:self.captureInfo->settings withSetting:@"preset"];
-    BOOL isPresetEnabled = obs_data_get_bool(self.captureInfo->settings, "use_preset");
-    BOOL isFastPath = self.captureInfo->isFastPath;
-
-    if ([self switchCaptureDevice:device.uniqueID withError:&error]) {
-        BOOL success;
-        if (isPresetEnabled && !isFastPath) {
-            success = [self configureSessionWithPreset:presetName withError:&error];
-        } else {
-            success = [self configureSession:&error];
+    __weak OBSAVCapture *weakSelf = self;
+    dispatch_async(self.sessionQueue, ^{
+        OBSAVCapture *instance = weakSelf;
+        if (!instance.captureInfo || !device) {
+            return;
         }
 
-        if (success) {
-            dispatch_async(self.sessionQueue, ^{
-                [self startCaptureSession];
-            });
-        } else {
-            [self AVCaptureLog:LOG_ERROR
-                    withFormat:@"%@", error.localizedDescription ?: @"Unable to configure reconnected capture device"];
+        // Re-read the user's selection on the same queue as creation, edits and disconnects.
+        NSString *selected = instance.selectedDeviceID;
+        BOOL exact = [device.uniqueID isEqualToString:selected];
+        BOOL card = instance.isFastPath && [OBSAVCaptureCard isCardID:selected] &&
+                    [OBSAVCaptureCard isCardID:device.uniqueID];
+        if ((exact || card) && device.connected && instance.session &&
+            !(instance.deviceInput.device.connected && instance.session.running)) {
+            [instance openSelectedDevice];
         }
-    } else {
-        [self AVCaptureLog:LOG_ERROR
-                withFormat:@"%@", error.localizedDescription ?: @"Unable to reconnect capture device"];
-    }
-
-    obs_source_update_properties(self.captureInfo->source);
+        obs_source_update_properties(instance.captureInfo->source);
+    });
 }
 
 - (void)deviceDisconnected:(NSNotification *)notification
 {
     AVCaptureDevice *device = notification.object;
-
-    if (!device) {
-        return;
-    }
-
-    if (![[device uniqueID] isEqualTo:self.deviceUUID]) {
-        obs_source_update_properties(self.captureInfo->source);
-        return;
-    }
-
-    if (!self.deviceInput.device) {
-        [self AVCaptureLog:LOG_ERROR withFormat:@"Received disconnect event for inactive device '%@' (UUID %@)",
-                                                device.localizedName, device.uniqueID];
-        obs_source_update_properties(self.captureInfo->source);
-        return;
-    }
-
-    [self AVCaptureLog:LOG_INFO
-            withFormat:@"Received disconnect event for device '%@' (UUID %@)", device.localizedName, device.uniqueID];
-
     __weak OBSAVCapture *weakSelf = self;
     dispatch_async(self.sessionQueue, ^{
         OBSAVCapture *instance = weakSelf;
+        if (!instance.captureInfo || !device) {
+            return;
+        }
 
-        [instance stopCaptureSession];
-        [instance.session removeInput:instance.deviceInput];
-
-        instance.deviceInput = nil;
-        instance = nil;
+        // A late disconnect for the old port must not tear down the new input.
+        AVCaptureDevice *active = instance.deviceInput.device ?: instance.pendingFormatsDevice;
+        if ([active.uniqueID isEqualToString:device.uniqueID] && !active.connected) {
+            [instance AVCaptureLog:LOG_INFO
+                        withFormat:@"Disconnected device '%@' (%@)", device.localizedName, device.uniqueID];
+            BOOL wasCard = instance.selectedCard != nil;
+            [instance removeCurrentDevice];
+            // The new port may have announced itself before the previous port disconnected.
+            if (wasCard && [instance.selectedDeviceID isEqualToString:device.uniqueID]) {
+                [instance openSelectedDevice];
+            }
+        }
+        obs_source_update_properties(instance.captureInfo->source);
     });
-
-    obs_source_update_properties(self.captureInfo->source);
 }
 
 #pragma mark - AVCapture Delegate Methods

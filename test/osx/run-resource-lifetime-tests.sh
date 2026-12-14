@@ -45,3 +45,9 @@ for mode in video audio; do
         -o "$output_dir/test-$mode-content-lifetime"
     "$output_dir/test-$mode-content-lifetime"
 done
+plugin="$source_dir/plugins/mac-avcapture"
+xcrun clang "${common_flags[@]}" -fobjc-arc -fmodules -I"$plugin" \
+    "$test_dir/test-card-recovery.m" "$plugin/OBSAVCaptureCard.m" "$plugin/OBSAVCapturePresetInfo.m" \
+    "$plugin/AVCaptureDeviceFormat+OBSListable.m" -framework IOKit -framework AVFoundation \
+    -framework CoreMediaIO -framework Cocoa -framework IOSurface -o "$output_dir/test-card-recovery"
+"$output_dir/test-card-recovery"

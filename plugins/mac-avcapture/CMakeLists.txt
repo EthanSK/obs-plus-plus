@@ -40,13 +40,15 @@ target_sources(
     plugin-main.h
     plugin-properties.m
     plugin-properties.h
+    OBSAVCaptureCard.h
+    OBSAVCaptureCard.m
     OBSAVCapture.m
     OBSAVCapture.h
     OBSAVCapturePresetInfo.m
     OBSAVCapturePresetInfo.h
 )
 
-target_link_libraries(mac-avcapture PRIVATE OBS::libobs)
+target_link_libraries(mac-avcapture PRIVATE OBS::libobs "$<LINK_LIBRARY:FRAMEWORK,IOKit.framework>")
 
 set_target_properties_obs(
   mac-avcapture
