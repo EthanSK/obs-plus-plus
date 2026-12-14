@@ -115,6 +115,9 @@ typedef struct av_capture_info {
 /// Starts a capture session with the active capture device used by ``OBSAVCapture`` instance.
 - (void)startCaptureSession;
 
+/// Cancel pending format observation on the session queue before releasing the source.
+- (void)stopWaitingForFormats;
+
 /// Stops a capture session with the active capture device used by ``OBSAVCapture`` instance. Also sends an empty frame to clear any frames provided by the source.
 - (void)stopCaptureSession;
 
