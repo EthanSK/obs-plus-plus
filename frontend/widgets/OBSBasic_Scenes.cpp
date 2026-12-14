@@ -55,8 +55,6 @@ QDataStream &operator>>(QDataStream &in, SignalContainer<OBSScene> &v)
 Q_DECLARE_METATYPE(obs_order_movement);
 Q_DECLARE_METATYPE(SignalContainer<OBSScene>);
 
-extern void undo_redo(const std::string &data);
-
 obs_data_array_t *OBSBasic::SaveSceneListOrder()
 {
 	obs_data_array_t *sceneOrder = obs_data_array_create();
@@ -988,14 +986,7 @@ void OBSBasic::on_actionResetTransform_triggered()
 
 	OBSDataAutoRelease wrapper = obs_scene_save_transform_states(scene, false);
 	obs_scene_enum_items(scene, reset_tr, nullptr);
-	OBSDataAutoRelease rwrapper = obs_scene_save_transform_states(scene, false);
-
-	std::string undo_data(obs_data_get_json(wrapper));
-	std::string redo_data(obs_data_get_json(rwrapper));
-	undo_s.add_action(QTStr("Undo.Transform.Reset").arg(obs_source_get_name(obs_scene_get_source(scene))),
-			  undo_redo, undo_redo, undo_data, redo_data);
-
-	obs_scene_enum_items(GetCurrentScene(), reset_tr, nullptr);
+	FinishTransform(wrapper, "Undo.Transform.Reset");
 }
 
 SourceTreeItem *OBSBasic::GetItemWidgetFromSceneItem(obs_sceneitem_t *sceneItem)

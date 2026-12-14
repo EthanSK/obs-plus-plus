@@ -118,7 +118,6 @@ private:
 	void DrawStripedLine(float x1, float y1, float x2, float y2, float thickness, vec2 scale);
 
 	OBSDataAutoRelease wrapper = nullptr;
-	bool changed;
 
 public:
 	OBSBasicPreview(QWidget *parent, Qt::WindowFlags flags = Qt::WindowFlags());
@@ -144,6 +143,7 @@ public:
 	inline void SetLocked(bool newLockedVal) { locked = newLockedVal; }
 	inline void ToggleLocked() { locked = !locked; }
 	inline bool Locked() const { return locked; }
+	inline bool CanUndoTransform() const { return !locked && !mouseDown; }
 
 	inline void SetFixedScaling(bool newFixedScalingVal)
 	{

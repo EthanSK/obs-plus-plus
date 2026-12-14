@@ -2500,6 +2500,7 @@ bool save_transform_states(obs_scene_t *scene, obs_sceneitem_t *item, void *vp_p
 		struct vec2 bounds = info.bounds;
 
 		obs_data_set_int(temp, "id", obs_sceneitem_get_id(item));
+		obs_data_set_string(temp, "source_uuid", obs_source_get_uuid(obs_sceneitem_get_source(item)));
 		obs_data_set_vec2(temp, "pos", &pos);
 		obs_data_set_vec2(temp, "scale", &scale);
 		obs_data_set_double(temp, "rot", rot);
@@ -2576,6 +2577,12 @@ void load_transform_states(obs_data_t *temp, void *vp_scene)
 	obs_scene_t *scene = (obs_scene_t *)vp_scene;
 	int64_t id = obs_data_get_int(temp, "id");
 	obs_sceneitem_t *item = obs_scene_find_sceneitem_by_id(scene, id);
+	/* A canvas undo may skip a removal. Do not apply a saved transform to a reused item ID. */
+	if (!item ||
+	    (obs_data_has_user_value(temp, "source_uuid") &&
+	     strcmp(obs_data_get_string(temp, "source_uuid"), obs_source_get_uuid(obs_sceneitem_get_source(item))))) {
+		return;
+	}
 
 	struct obs_transform_info info;
 	struct obs_sceneitem_crop crop;
@@ -2604,18 +2611,10 @@ void iterate_scenes_and_groups_transform_states(obs_data_t *data, void *vp)
 {
 	obs_data_array_t *items = obs_data_get_array(data, "items");
 	obs_source_t *scene_source = obs_get_source_by_uuid(obs_data_get_string(data, "scene_uuid"));
-	obs_scene_t *scene = obs_scene_from_source(scene_source);
-
-	if (obs_data_get_bool(data, "is_group")) {
-		obs_source_t *parent_source = obs_get_source_by_uuid(obs_data_get_string(data, "group_parent"));
-		obs_scene_t *parent = obs_scene_from_source(parent_source);
-		obs_sceneitem_t *group = obs_scene_get_group(parent, obs_data_get_string(data, "scene_name"));
-		scene = obs_sceneitem_group_get_scene(group);
-
-		obs_source_release(parent_source);
+	obs_scene_t *scene = obs_group_or_scene_from_source(scene_source);
+	if (scene) {
+		obs_data_array_enum(items, load_transform_states, (void *)scene);
 	}
-
-	obs_data_array_enum(items, load_transform_states, (void *)scene);
 
 	UNUSED_PARAMETER(vp);
 

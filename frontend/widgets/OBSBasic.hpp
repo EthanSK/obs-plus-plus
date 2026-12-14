@@ -297,6 +297,8 @@ public:
 	/* `undo_s` needs to be declared after `ui` to prevent an uninitialized
 	 * warning for `ui` while initializing `undo_s`. */
 	undo_stack undo_s;
+	void FinishTransform(obs_data_t *before, const char *label, bool allItems = false,
+			     const QString &mergeKey = {});
 
 	explicit OBSBasic(QWidget *parent = 0);
 	virtual ~OBSBasic();
@@ -792,8 +794,6 @@ private slots:
 	 */
 private:
 	bool previewEnabled = true;
-	QPointer<QTimer> nudge_timer;
-	bool recent_nudge = false;
 
 	gs_vertbuffer_t *box = nullptr;
 	gs_vertbuffer_t *boxLeft = nullptr;

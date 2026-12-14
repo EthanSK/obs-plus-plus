@@ -110,31 +110,9 @@ OBSBasicTransform::OBSBasicTransform(OBSSceneItem item, OBSBasic *parent)
 	std::string name = obs_source_get_name(obs_sceneitem_get_source(item));
 	setWindowTitle(QTStr("Basic.TransformWindow.Title").arg(name.c_str()));
 
-	OBSDataAutoRelease wrapper = obs_scene_save_transform_states(main->GetCurrentScene(), false);
-	undo_data = std::string(obs_data_get_json(wrapper));
-
 	adjustSize();
 	setMinimumSize(size());
 	setMaximumSize(size());
-}
-
-OBSBasicTransform::~OBSBasicTransform()
-{
-	OBSDataAutoRelease wrapper = obs_scene_save_transform_states(main->GetCurrentScene(), false);
-
-	auto undo_redo = [](const std::string &data) {
-		OBSDataAutoRelease dat = obs_data_create_from_json(data.c_str());
-		OBSSourceAutoRelease source = obs_get_source_by_uuid(obs_data_get_string(dat, "scene_uuid"));
-		OBSBasic::Get()->SetCurrentScene(source.Get(), true);
-		obs_scene_load_transform_states(data.c_str());
-	};
-
-	std::string redo_data(obs_data_get_json(wrapper));
-	if (undo_data.compare(redo_data) != 0) {
-		main->undo_s.add_action(
-			QTStr("Undo.Transform").arg(obs_source_get_name(obs_scene_get_source(main->GetCurrentScene()))),
-			undo_redo, undo_redo, undo_data, redo_data);
-	}
 }
 
 void OBSBasicTransform::setScene(OBSScene scene)
@@ -356,6 +334,7 @@ void OBSBasicTransform::onBoundsType(int index)
 	ui->cropToBounds->setEnabled(isCoverBounds);
 
 	if (!ignoreItemChange) {
+		ignoreItemChange = true;
 		obs_bounds_type lastType = obs_sceneitem_get_bounds_type(item);
 		if (lastType == OBS_BOUNDS_NONE) {
 			OBSSource source = obs_sceneitem_get_source(item);
@@ -406,6 +385,7 @@ void OBSBasicTransform::onBoundsType(int index)
 			ui->positionX->setValue(oti.pos.x - (oti.pos.x - drawX) - shiftX);
 			ui->positionY->setValue(oti.pos.y - (oti.pos.y - drawY) - shiftY);
 		}
+		ignoreItemChange = false;
 	}
 
 	onControlChanged();
@@ -443,9 +423,11 @@ void OBSBasicTransform::onControlChanged()
 	oti.bounds.y = float(ui->boundsHeight->value());
 	oti.crop_to_bounds = ui->cropToBounds->isChecked();
 
+	OBSDataAutoRelease before = obs_scene_save_transform_states(main->GetCurrentScene(), true);
 	ignoreTransformSignal = true;
 	obs_sceneitem_set_info2(item, &oti);
 	ignoreTransformSignal = false;
+	main->FinishTransform(before, "Undo.Transform", true, sender() ? sender()->objectName() : QString{});
 }
 
 void OBSBasicTransform::onCropChanged()
@@ -460,9 +442,11 @@ void OBSBasicTransform::onCropChanged()
 	crop.top = uint32_t(ui->cropTop->value());
 	crop.bottom = uint32_t(ui->cropBottom->value());
 
+	OBSDataAutoRelease before = obs_scene_save_transform_states(main->GetCurrentScene(), true);
 	ignoreTransformSignal = true;
 	obs_sceneitem_set_crop(item, &crop);
 	ignoreTransformSignal = false;
+	main->FinishTransform(before, "Undo.Transform", true, sender() ? sender()->objectName() : QString{});
 }
 
 void OBSBasicTransform::onSceneChanged(QListWidgetItem *current, QListWidgetItem *)
