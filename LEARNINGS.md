@@ -173,24 +173,6 @@ independently. A running muxer does not prove the screen is visible.
 Run `test/osx/run-resource-lifetime-tests.sh` with the build and a disposable
 output directory for simulated moves, delayed formats and conflicting choices.
 
-## A connected USB card can still be missing from macOS video
-
-On 14 December 2026 the saved Live Gamer Ultra 2.1 fingerprint, port, 5 Gbps
-link and 3440×1440 mode all matched. Before OBS launched, UVCAssistant logged
-`Exclusive open of usb object failed` on the card's streaming interface.
-AVFoundation then had no camera for that ID. A saved device name alongside
-empty format and frame-rate lists can therefore survive an OBS restart.
-
-Compare the USB inventory, macOS camera list and live OBS source dimensions.
-If USB sees the card but macOS video does not, coordinate a brief display
-interruption and reseat only the card's USB data cable in the same port,
-leaving HDMI and the dock alone. Wait for macOS to list the camera. If the
-selection was cleared, reselect the card in the existing source. Confirm the
-saved mode, picture in program and new recorded frames. This restored video
-without restarting OBS or interrupting the recording. The log did not identify
-the competing client. G Hub was attached both before and after recovery.
-Connection timing remains unproven.
-
 The card's internal RGB/HID hub can also appear as `USB 2.0 Hub@00100000`
 (Terminus `1a40:0101`) while video is working over a separate SuperSpeed
 endpoint. Do not identify that hub as Ethan's external dock or HDMI splitter
@@ -231,6 +213,36 @@ arrive before checking: an immediate source screenshot returned render error
 picture and existing webcam overlay. Active/showing flags and a configured
 capture log alone are not proof of captured frames. This fixes the recovered
 session, not the underlying reason the USB link negotiated down to 480 Mbps.
+
+## A connected USB card can still be missing from macOS video
+
+On 14 December 2026 the saved Live Gamer Ultra 2.1 fingerprint, port, 5 Gbps
+link and 3440×1440 mode all matched. Before OBS launched, UVCAssistant logged
+`Exclusive open of usb object failed` on the card's streaming interface.
+AVFoundation then had no camera for that ID. A saved device name alongside
+empty format and frame-rate lists can therefore survive an OBS restart.
+
+Compare the USB inventory, macOS camera list and live OBS source dimensions.
+If USB sees the card but macOS video does not, coordinate a brief display
+interruption and reseat only the card's USB data cable in the same port,
+leaving HDMI and the dock alone. Wait for macOS to list the camera. If the
+selection was cleared, reselect the card in the existing source. Confirm the
+saved mode, picture in program and new recorded frames. This restored video
+without restarting OBS or interrupting the recording. The log did not identify
+the competing client. G Hub was attached both before and after recovery.
+Connection timing remains unproven. An August recovery also succeeded after
+reseating the card's data cable. The October case above additionally required
+a new port ID and format.
+
+## Verify canvas history without changing a live scene
+
+Run `bash test/osx/run-canvas-undo-tests.sh BUILD_DIR TEMP_OUTPUT_DIR [APP]`
+with the configured build and, optionally, the staged app. The offscreen
+Qt test uses the production history with real libobs scenes. Compare group
+positions with their captured coordinates. A group's starting position can
+be a fraction of a pixel away from zero. Detach test scenes from the main
+canvas before shutdown and drain the destruction queue with both clocks
+running. Otherwise the test can race parent and child destruction on exit.
 
 ## Keep the Metal drawable pool around the full preview frame
 

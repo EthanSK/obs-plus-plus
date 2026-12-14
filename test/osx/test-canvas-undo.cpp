@@ -187,12 +187,16 @@ static void exercise()
 
 	auto *group = obs_scene_add_group(scene, "Group");
 	auto *child = obs_scene_add(obs_sceneitem_group_get_scene(group), obs_scene_get_source(source));
+	// A group's local coordinate origin can differ from zero by a fraction of a pixel.
+	const auto original = x(child);
 	edit([&] { move(child, 30); });
+	const auto moved = x(child);
+	assert(moved != original);
 	obs_source_set_name(obs_sceneitem_get_source(group), "Renamed group");
 	shortcut(preview);
-	assert(x(child) == 0);
+	assert(x(child) == original);
 	shortcut(preview, true);
-	assert(x(child) == 30);
+	assert(x(child) == moved);
 	edit([&] { move(first, 50); });
 	const auto id = obs_sceneitem_get_id(first);
 	obs_sceneitem_remove(first);
@@ -203,15 +207,23 @@ static void exercise()
 	shortcut(preview);
 	assert(x(other) == 99);
 	puts("PASS: renamed group, reused ID does not move replacement");
-	obs_scene_release(replacement);
+	// Remove the parent from the main canvas before releasing the nested scenes.
+	obs_source_remove(obs_scene_get_source(scene));
 	obs_scene_release(scene);
-	obs_scene_release(source);
+	obs_wait_for_destroy_queue();
+	for (auto *nested : {replacement, source}) {
+		obs_source_remove(obs_scene_get_source(nested));
+		obs_scene_release(nested);
+	}
 }
 
 int main(int argc, char **argv)
 {
 	QApplication app(argc, argv);
 	assert(obs_startup("en-US", nullptr, nullptr));
+	// libobs needs both clock threads to drain deferred scene and group destruction.
+	obs_audio_info audio{48000, SPEAKERS_STEREO};
+	assert(obs_reset_audio(&audio));
 	const std::string gl = std::string(argv[1]) + "/libobs-opengl.dylib";
 	obs_video_info video{};
 	video.graphics_module = gl.c_str();
@@ -224,5 +236,6 @@ int main(int argc, char **argv)
 	video.range = VIDEO_RANGE_PARTIAL;
 	assert(obs_reset_video(&video) == OBS_VIDEO_SUCCESS);
 	exercise();
+	obs_wait_for_destroy_queue();
 	obs_shutdown();
 }
