@@ -101,8 +101,9 @@ agent-maintained replacement on Ethan's Mac, follow the canonical
 and [temporary staging rule](/Users/ethansarif-kattan/.codex/skills/development-workflow/references/macos-app-artifacts.md#temporary-staging-for-installed-apps).
 These local links are agent instructions, not a public installer. This repository's
 build and package scripts produce artifacts; they do not replace the installed app.
-Keep a copy of your profile/scene configuration. Do not quit or replace OBS++
-while recording, streaming, the replay buffer or the virtual camera is active.
+Keep a copy of your profile/scene configuration. Only quit or replace OBS++
+once all outputs are idle. For agent-managed updates and repairs on Ethan's Mac,
+follow the [recording-only restart rule](AGENTS.md#recording-only-restarts-when-docked).
 OBS++ shares the usual
 `obs-studio` settings directory with OBS; it is not an isolated second profile
 store. Avoid running both apps against those settings at once.
