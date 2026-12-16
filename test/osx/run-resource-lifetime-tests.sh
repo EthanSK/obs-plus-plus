@@ -1,7 +1,8 @@
 #!/bin/bash
+# Run isolated libobs and macOS regression tests with a configured build and a temporary output directory.
 set -euo pipefail
 
-# Supply an existing configured OBS build and a temporary output directory. These tests do not launch OBS.
+# These tests do not launch OBS.
 build_dir="${1:?Usage: bash test/osx/run-resource-lifetime-tests.sh BUILD_DIR TEMP_OUTPUT_DIR}"
 output_dir="${2:?Supply a temporary output directory}"
 test_dir="$(cd "$(dirname "$0")" && pwd)"
@@ -19,6 +20,10 @@ common_flags=(-mmacosx-version-min=13.0 -Wno-deprecated-declarations
     -I"$source_dir/libobs" -I"$build_dir/config" -isystem "$simde_include" -F"$framework_dir"
     -framework libobs -framework CoreMedia -framework CoreVideo -framework CoreFoundation
     -Wl,-dead_strip -Wl,-rpath,"$framework_dir" -Wl,-rpath,"$runtime_dir")
+
+xcrun clang -std=c11 "${common_flags[@]}" "$test_dir/test-property-list-strings.c" \
+    -o "$output_dir/test-property-list-strings"
+"$output_dir/test-property-list-strings"
 
 xcrun clang -std=c11 "${common_flags[@]}" "$test_dir/test-videotoolbox-lifetime.c" \
     -framework VideoToolbox -o "$output_dir/test-videotoolbox-lifetime"

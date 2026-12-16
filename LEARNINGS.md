@@ -1,5 +1,18 @@
 # Verified project lessons
 
+## Keep blank property choices safe for obs-websocket
+
+The first macOS Screen Capture display and application entries deliberately
+leave the capture target unset. Removing them could select a real target.
+The WebSocket list serializer treats each in-range name and string value as
+text. Passing a null pointer to it crashed the process in `strlen` while a
+stream was active. Both append and insert now store empty text for such
+fields. An invalid index or a lookup with the wrong format still returns NULL.
+
+Use `test/osx/run-resource-lifetime-tests.sh` with a configured build and
+temporary output directory to exercise the real property API in isolation.
+Do not replay the failing display query against a live session.
+
 ## ScreenCaptureKit recovery must preserve ownership and failure state
 
 A failed asynchronous inventory refresh must clear the pointer immediately
