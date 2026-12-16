@@ -1099,37 +1099,36 @@ void obs_property_list_clear(obs_property_t *p)
 		list_data_free(data);
 }
 
-static size_t add_item(struct list_data *data, const char *name, const void *val)
+static struct list_item make_list_item(const struct list_data *data, const char *name, const void *val)
 {
 	struct list_item item = {NULL};
-	item.name = bstrdup(name);
+	/* macOS Screen Capture uses NULL for the blank display and application choices. Keep those rows, but
+	 * give obs-websocket valid strings to serialize so a list query cannot end a live stream.
+	 * Found and fixed by GPT-6.3 Astra. */
+	item.name = bstrdup(name ? name : "");
 
-	if (data->format == OBS_COMBO_FORMAT_INT)
+	if (data->format == OBS_COMBO_FORMAT_INT) {
 		item.ll = *(const long long *)val;
-	else if (data->format == OBS_COMBO_FORMAT_FLOAT)
+	} else if (data->format == OBS_COMBO_FORMAT_FLOAT) {
 		item.d = *(const double *)val;
-	else if (data->format == OBS_COMBO_FORMAT_BOOL)
+	} else if (data->format == OBS_COMBO_FORMAT_BOOL) {
 		item.b = *(const bool *)val;
-	else
-		item.str = bstrdup(val);
+	} else {
+		item.str = bstrdup(val ? val : "");
+	}
 
+	return item;
+}
+
+static size_t add_item(struct list_data *data, const char *name, const void *val)
+{
+	struct list_item item = make_list_item(data, name, val);
 	return da_push_back(data->items, &item);
 }
 
 static void insert_item(struct list_data *data, size_t idx, const char *name, const void *val)
 {
-	struct list_item item = {NULL};
-	item.name = bstrdup(name);
-
-	if (data->format == OBS_COMBO_FORMAT_INT)
-		item.ll = *(const long long *)val;
-	else if (data->format == OBS_COMBO_FORMAT_FLOAT)
-		item.d = *(const double *)val;
-	else if (data->format == OBS_COMBO_FORMAT_BOOL)
-		item.b = *(const bool *)val;
-	else
-		item.str = bstrdup(val);
-
+	struct list_item item = make_list_item(data, name, val);
 	da_insert(data->items, idx, &item);
 }
 
