@@ -479,7 +479,7 @@ format's ownership. Keep the normal busy cursor and source-cleanup sequence;
 backport the library fix instead of skipping scene cleanup or hiding the cursor.
 
 `cmake/macos/build-qt-colorspace-fix.sh QT_PREFIX WORK_DIR.noindex` downloads
-checksum-pinned Qt 6.11.1 source and that exact upstream patch, builds QtGui,
+checksum-pinned Qt 6.11.1 source and upstream patches, builds QtGui and Cocoa,
 and produces `WORK_DIR.noindex/patched-qt.noindex`. It leaves the original Qt
 dependency and all other Qt libraries unchanged. Configure OBS with that prefix
 first in `CMAKE_PREFIX_PATH`. `qt-colorspace-safety.cmake` checks the actual QtGui
@@ -631,3 +631,24 @@ built libraries and selected modules with synthetic inputs, checks the legacy
 buffer and scene round trips, and decodes five MKVs to verify stereo, names
 and slot order. It removes the test scene from the main canvas before releasing
 its final references, just as the frontend does during collection cleanup.
+
+## A macOS 27 status menu can open without a mouse click
+
+If an OBS++ crash report shows `-[NSEvent clickCount]` under the Cocoa platform
+plugin and an NSStatusItem menu tracking notification, inspect the exception
+backtrace. AppKit may have advanced to a different event before opening the
+menu. Qt 6.11.1 assumed a mouse event and raised an exception. Backport Qt's
+[mouse-event helper](https://github.com/qt/qtbase/commit/23289c1be0cb1d5c371e5cdbff282f6c3185223d)
+and [activation fix](https://github.com/qt/qtbase/commit/6192d9edd00caa14ed6b67c32c0cd8cfe95cf815).
+The patched QtGui alone is insufficient because packaging resolves the Cocoa
+plugin relative to QtCore. See SETUP.md. Verify the shipped plugin with
+`bash test/osx/run-qt-tray-test.sh QT_PREFIX OUTPUT_DIR APP_CONTENTS_DIR`.
+This drives both real delegate callbacks in a separate process with no menu
+or input on the desktop.
+
+Measure the crash prompt and the following startup separately. The Stats dock
+is constructed even when hidden. A recording volume's capacity lookup can
+block, so keep the display probe off the UI thread and separate from recording
+safety checks. Run `bash test/osx/run-stats-disk-space-test.sh QT_PREFIX OUTPUT_DIR`
+for delayed, stale and cancelled delivery. A matching time gap in a log is
+insufficient to attribute an entire launch stall without a stack sample.

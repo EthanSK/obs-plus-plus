@@ -4,6 +4,8 @@
 #include <obs.hpp>
 #include <util/platform.h>
 
+#include "StatsDiskSpace.hpp"
+
 #include <QFrame>
 #include <QPointer>
 #include <QTimer>
@@ -30,6 +32,8 @@ class OBSBasicStats : public QFrame {
 
 	QTimer timer;
 	QTimer recTimeLeft;
+	StatsDiskSpace diskSpace;
+	QByteArray sampledPath;
 	uint64_t num_bytes = 0;
 	std::vector<long double> bitrates;
 
@@ -56,6 +60,9 @@ class OBSBasicStats : public QFrame {
 
 	void AddOutputLabels(QString name);
 	void Update();
+	QByteArray VisibleOutputPath() const;
+	void RefreshDiskSpace();
+	void DisplayDiskSpace(const QByteArray &path, uint64_t bytes);
 
 	virtual void closeEvent(QCloseEvent *event) override;
 

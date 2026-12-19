@@ -50,6 +50,7 @@ target_sources(
     widgets/OBSBasicPreview.hpp
     widgets/OBSBasicStats.cpp
     widgets/OBSBasicStats.hpp
+    widgets/StatsDiskSpace.hpp
     widgets/OBSBasicStatusBar.cpp
     widgets/OBSBasicStatusBar.hpp
     widgets/OBSMainWindow.hpp

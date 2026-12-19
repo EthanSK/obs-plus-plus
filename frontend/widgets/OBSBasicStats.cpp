@@ -266,10 +266,58 @@ void OBSBasicStats::InitializeValues()
 	first_lagged = obs_get_lagged_frames();
 }
 
+QByteArray OBSBasicStats::VisibleOutputPath() const
+{
+	return isVisible() ? QByteArray(OBSBasic::Get()->GetCurrentOutputPath()) : QByteArray();
+}
+
+void OBSBasicStats::RefreshDiskSpace()
+{
+	if (!isVisible())
+		return;
+
+	if (sampledPath != VisibleOutputPath()) {
+		sampledPath.clear();
+		hddSpace->clear();
+		if (recTimeLeft.isActive())
+			recordTimeLeft->setText(QTStr("Calculating"));
+	}
+	diskSpace.Refresh([this]() { return VisibleOutputPath(); }, os_get_free_disk_space,
+			  [this](const QByteArray &path, uint64_t bytes) { DisplayDiskSpace(path, bytes); });
+}
+
+void OBSBasicStats::DisplayDiskSpace(const QByteArray &path, uint64_t bytes)
+{
+#define MBYTE (1024ULL * 1024ULL)
+#define GBYTE (1024ULL * 1024ULL * 1024ULL)
+#define TBYTE (1024ULL * 1024ULL * 1024ULL * 1024ULL)
+	sampledPath = path;
+	num_bytes = bytes;
+	QString abrv = QStringLiteral(" MB");
+	long double num;
+
+	num = (long double)num_bytes / (1024.0l * 1024.0l);
+	if (num_bytes > TBYTE) {
+		num /= 1024.0l * 1024.0l;
+		abrv = QStringLiteral(" TB");
+	} else if (num_bytes > GBYTE) {
+		num /= 1024.0l;
+		abrv = QStringLiteral(" GB");
+	}
+
+	hddSpace->setText(QString::number(num, 'f', 1) + abrv);
+
+	if (num_bytes < GBYTE) {
+		setClasses(hddSpace, "text-danger");
+	} else if (num_bytes < (5 * GBYTE)) {
+		setClasses(hddSpace, "text-warning");
+	} else {
+		setClasses(hddSpace, "");
+	}
+}
+
 void OBSBasicStats::Update()
 {
-	OBSBasic *main = OBSBasic::Get();
-
 	/* TODO: Un-hardcode */
 
 	struct obs_video_info ovi = {};
@@ -307,38 +355,11 @@ void OBSBasicStats::Update()
 
 	/* ------------------ */
 
-	const char *path = main->GetCurrentOutputPath();
-
-#define MBYTE (1024ULL * 1024ULL)
-#define GBYTE (1024ULL * 1024ULL * 1024ULL)
-#define TBYTE (1024ULL * 1024ULL * 1024ULL * 1024ULL)
-	num_bytes = os_get_free_disk_space(path);
-	QString abrv = QStringLiteral(" MB");
-	long double num;
-
-	num = (long double)num_bytes / (1024.0l * 1024.0l);
-	if (num_bytes > TBYTE) {
-		num /= 1024.0l * 1024.0l;
-		abrv = QStringLiteral(" TB");
-	} else if (num_bytes > GBYTE) {
-		num /= 1024.0l;
-		abrv = QStringLiteral(" GB");
-	}
-
-	str = QString::number(num, 'f', 1) + abrv;
-	hddSpace->setText(str);
-
-	if (num_bytes < GBYTE) {
-		setClasses(hddSpace, "text-danger");
-	} else if (num_bytes < (5 * GBYTE)) {
-		setClasses(hddSpace, "text-warning");
-	} else {
-		setClasses(hddSpace, "");
-	}
+	RefreshDiskSpace();
 
 	/* ------------------ */
 
-	num = (long double)os_get_proc_resident_size() / (1024.0l * 1024.0l);
+	long double num = (long double)os_get_proc_resident_size() / (1024.0l * 1024.0l);
 
 	str = QString::number(num, 'f', 1) + QStringLiteral(" MB");
 	memUsage->setText(str);
@@ -448,7 +469,7 @@ void OBSBasicStats::ResetRecTimeLeft()
 
 void OBSBasicStats::RecordingTimeLeft()
 {
-	if (bitrates.empty()) {
+	if (bitrates.empty() || sampledPath.isEmpty() || sampledPath != VisibleOutputPath()) {
 		return;
 	}
 
@@ -592,6 +613,7 @@ void OBSBasicStats::OutputLabels::Reset(obs_output_t *output)
 
 void OBSBasicStats::showEvent(QShowEvent *)
 {
+	RefreshDiskSpace();
 	timer.start(TIMER_INTERVAL);
 }
 

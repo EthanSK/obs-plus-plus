@@ -83,6 +83,10 @@ not required to reproduce this setup.
 Use macOS 26+, full Xcode 26+ with its command-line tools selected, Git and
 CMake 3.28+. The checked-in macOS preset downloads the pinned OBS dependencies,
 Qt and CEF. Allow time and disk space for those downloads and the native build.
+With Qt 6.11.1 the first configure populates `.deps` and stops at the Qt safety
+check unless you already supplied a patched prefix. Run the checksum-pinned
+backports below, then repeat the configure with both Qt paths. Use an absolute
+path to a fresh, local build directory for the Qt work.
 
 ```sh
 git clone --recurse-submodules https://github.com/EthanSK/obs-plus-plus.git
@@ -92,6 +96,11 @@ cmake --preset macos \
   -DOBS_VERSION_OVERRIDE=32.2.2-obs-plus-plus \
   -DOBS_CODESIGN_IDENTITY=- \
   -DENABLE_VIRTUALCAM=OFF
+# For the pinned Qt 6.11.1 after dependency download
+qt_work="$PWD/build-qt.noindex"
+bash cmake/macos/build-qt-colorspace-fix.sh "$PWD"/.deps/obs-deps-qt6-*-universal "$qt_work"
+qt="$qt_work/patched-qt.noindex/lib/cmake"
+cmake -S . -B build_macos.noindex -DQt6Core_DIR="$qt/Qt6Core" -DQt6Gui_DIR="$qt/Qt6Gui"
 cmake --build build_macos.noindex --config RelWithDebInfo --parallel 4
 ```
 
