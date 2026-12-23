@@ -544,6 +544,26 @@ void OBSBasicPreview::keyReleaseEvent(QKeyEvent *event)
 	OBSQTDisplay::keyReleaseEvent(event);
 }
 
+#ifdef __APPLE__
+bool OBSBasicPreview::event(QEvent *event)
+{
+	if ((event->type() == QEvent::NativeGesture || event->type() == QEvent::Wheel) && !mouseDown && !scrollMode &&
+	    config_get_bool(App()->GetUserConfig(), "BasicWindow", "PreviewTrackpadGestures")) {
+		const auto view =
+			PreviewNavigation::navigate(*this, *event, {scalingAmount, {GetScrollX(), GetScrollY()}});
+		if (view) {
+			SetFixedScaling(true);
+			SetScalingLevelAndAmount(PreviewNavigation::levelForScale(view->scale), view->scale);
+			SetScrollingOffset(view->offset.x(), view->offset.y());
+			emit DisplayResized();
+			event->accept();
+			return true;
+		}
+	}
+	return OBSQTDisplay::event(event);
+}
+#endif
+
 void OBSBasicPreview::wheelEvent(QWheelEvent *event)
 {
 	if (scrollMode && IsFixedScaling()) {
@@ -2247,9 +2267,8 @@ void OBSBasicPreview::ResetScrollingOffset()
 void OBSBasicPreview::SetScalingLevel(int32_t newScalingLevelVal)
 {
 	newScalingLevelVal = std::clamp(newScalingLevelVal, -MAX_SCALING_LEVEL, MAX_SCALING_LEVEL);
-	float newScalingAmountVal = pow(ZOOM_SENSITIVITY, float(newScalingLevelVal));
 	scalingLevel = newScalingLevelVal;
-	SetScalingAmount(newScalingAmountVal);
+	SetScalingAmount(PreviewNavigation::scaleForLevel(scalingLevel));
 }
 
 void OBSBasicPreview::SetScalingAmount(float newScalingAmountVal)
@@ -2265,7 +2284,7 @@ void OBSBasicPreview::SetScalingAmount(float newScalingAmountVal)
 	emit scalingChanged(scalingAmount);
 
 	if (!fixedScaling) {
-		scalingLevel = std::round(log(scalingAmount) / log(ZOOM_SENSITIVITY));
+		scalingLevel = PreviewNavigation::levelForScale(scalingAmount);
 	}
 }
 
@@ -2694,12 +2713,12 @@ void OBSBasicPreview::UpdateXScrollBar(float cx)
 		return;
 	}
 
+	QSignalBlocker sig(main->ui->previewXScrollBar);
 	main->ui->previewXScrollBar->setRange(int(-cx), int(cx));
 
 	QSize targetSize = GetPixelSize(this);
 	main->ui->previewXScrollBar->setPageStep(targetSize.width() / std::min(scalingAmount, 1.0f));
 
-	QSignalBlocker sig(main->ui->previewXScrollBar);
 	main->ui->previewXScrollBar->setValue(int(-scrollingOffset.x));
 }
 
@@ -2715,11 +2734,11 @@ void OBSBasicPreview::UpdateYScrollBar(float cy)
 		return;
 	}
 
+	QSignalBlocker sig(main->ui->previewYScrollBar);
 	main->ui->previewYScrollBar->setRange(int(-cy), int(cy));
 
 	QSize targetSize = GetPixelSize(this);
 	main->ui->previewYScrollBar->setPageStep(targetSize.height() / std::min(scalingAmount, 1.0f));
 
-	QSignalBlocker sig(main->ui->previewYScrollBar);
 	main->ui->previewYScrollBar->setValue(int(-scrollingOffset.y));
 }

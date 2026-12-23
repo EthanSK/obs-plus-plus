@@ -402,9 +402,7 @@ void OBSBasic::setPreviewScalingOutput()
 
 	ui->preview->SetFixedScaling(true);
 	float scalingAmount = float(ovi.output_width) / float(ovi.base_width);
-	// log base ZOOM_SENSITIVITY of x = log(x) / log(ZOOM_SENSITIVITY)
-	int32_t approxScalingLevel = int32_t(round(log(scalingAmount) / log(ZOOM_SENSITIVITY)));
-	ui->preview->SetScalingLevelAndAmount(approxScalingLevel, scalingAmount);
+	ui->preview->SetScalingLevelAndAmount(PreviewNavigation::levelForScale(scalingAmount), scalingAmount);
 	emit ui->preview->DisplayResized();
 }
 
@@ -611,7 +609,13 @@ float OBSBasic::GetDevicePixelRatio()
 
 void OBSBasic::UpdatePreviewControls()
 {
-	const int scalingLevel = ui->preview->GetScalingLevel();
+	const float scale = ui->preview->GetScalingAmount();
+	const bool canZoomIn = scale < MAX_SCALING_AMOUNT;
+	const bool canZoomOut = scale > 1.0f / MAX_SCALING_AMOUNT;
+	ui->actionPreviewZoomIn->setEnabled(canZoomIn);
+	ui->previewZoomInButton->setEnabled(canZoomIn);
+	ui->actionPreviewZoomOut->setEnabled(canZoomOut);
+	ui->previewZoomOutButton->setEnabled(canZoomOut);
 
 	if (!ui->preview->IsFixedScaling()) {
 		ui->previewXScrollBar->setRange(0, 0);
@@ -622,16 +626,8 @@ void OBSBasic::UpdatePreviewControls()
 		return;
 	}
 
-	const bool minZoom = scalingLevel == MAX_SCALING_LEVEL;
-	const bool maxZoom = scalingLevel == -MAX_SCALING_LEVEL;
-
-	ui->actionPreviewZoomIn->setEnabled(!minZoom);
-	ui->previewZoomInButton->setEnabled(!minZoom);
-
-	ui->actionPreviewZoomOut->setEnabled(!maxZoom);
-	ui->previewZoomOutButton->setEnabled(!maxZoom);
-
-	ui->actionPreviewResetZoom->setEnabled(scalingLevel != 0);
+	ui->actionPreviewResetZoom->setEnabled(scale != 1.0f || ui->preview->GetScrollX() != 0 ||
+					       ui->preview->GetScrollY() != 0);
 }
 
 void OBSBasic::PreviewScalingModeChanged(int value)

@@ -408,6 +408,11 @@ OBSBasicSettings::OBSBasicSettings(QWidget *parent)
 	HookWidget(ui->previewSafeAreas,     CHECK_CHANGED,  GENERAL_CHANGED);
 	HookWidget(ui->automaticSearch,      CHECK_CHANGED,  GENERAL_CHANGED);
 	HookWidget(ui->previewSpacingHelpers,CHECK_CHANGED,  GENERAL_CHANGED);
+#ifdef __APPLE__
+	HookWidget(ui->previewTrackpadGestures,CHECK_CHANGED, GENERAL_CHANGED);
+#else
+	ui->previewTrackpadGestures->hide();
+#endif
 	HookWidget(ui->doubleClickSwitch,    CHECK_CHANGED,  GENERAL_CHANGED);
 	HookWidget(ui->studioPortraitLayout, CHECK_CHANGED,  GENERAL_CHANGED);
 	HookWidget(ui->prevProgLabelToggle,  CHECK_CHANGED,  GENERAL_CHANGED);
@@ -1310,6 +1315,10 @@ void OBSBasicSettings::LoadGeneralSettings()
 
 	bool spacingHelpersEnabled = config_get_bool(App()->GetUserConfig(), "BasicWindow", "SpacingHelpersEnabled");
 	ui->previewSpacingHelpers->setChecked(spacingHelpersEnabled);
+#ifdef __APPLE__
+	ui->previewTrackpadGestures->setChecked(
+		config_get_bool(App()->GetUserConfig(), "BasicWindow", "PreviewTrackpadGestures"));
+#endif
 
 	bool warnBeforeStreamStop = config_get_bool(App()->GetUserConfig(), "BasicWindow", "WarnBeforeStoppingStream");
 	ui->warnBeforeStreamStop->setChecked(warnBeforeStreamStop);
@@ -2985,6 +2994,12 @@ void OBSBasicSettings::SaveGeneralSettings()
 				ui->previewSpacingHelpers->isChecked());
 		main->UpdatePreviewSpacingHelpers();
 	}
+#ifdef __APPLE__
+	if (WidgetChanged(ui->previewTrackpadGestures)) {
+		config_set_bool(App()->GetUserConfig(), "BasicWindow", "PreviewTrackpadGestures",
+				ui->previewTrackpadGestures->isChecked());
+	}
+#endif
 
 	if (WidgetChanged(ui->doubleClickSwitch)) {
 		config_set_bool(App()->GetUserConfig(), "BasicWindow", "TransitionOnDoubleClick",

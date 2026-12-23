@@ -48,6 +48,7 @@ target_sources(
     widgets/OBSBasicControls.hpp
     widgets/OBSBasicPreview.cpp
     widgets/OBSBasicPreview.hpp
+    widgets/PreviewNavigation.hpp
     widgets/OBSBasicStats.cpp
     widgets/OBSBasicStats.hpp
     widgets/StatsDiskSpace.hpp

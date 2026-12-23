@@ -919,6 +919,8 @@ void OBSBasic::Save(SceneCollection &collection)
 	obs_data_set_bool(saveData, "preview_locked", ui->preview->Locked());
 	obs_data_set_bool(saveData, "scaling_enabled", ui->preview->IsFixedScaling());
 	obs_data_set_int(saveData, "scaling_level", ui->preview->GetScalingLevel());
+	// A pinch can finish between the old button steps. Retain the step for older OBS builds.
+	obs_data_set_double(saveData, "scaling_amount", ui->preview->GetScalingAmount());
 	obs_data_set_double(saveData, "scaling_off_x", ui->preview->GetScrollX());
 	obs_data_set_double(saveData, "scaling_off_y", ui->preview->GetScrollY());
 
@@ -1434,8 +1436,12 @@ retryScene:
 	float scrollOffY = (float)obs_data_get_double(data, "scaling_off_y");
 
 	if (fixedScaling) {
-		ui->preview->SetScalingLevel(scalingLevel);
+		const float scale = float(obs_data_get_double(data, "scaling_amount"));
+		ui->preview->SetScalingLevelAndAmount(scalingLevel,
+						      PreviewNavigation::restoredScale(scalingLevel, scale));
 		ui->preview->SetScrollingOffset(scrollOffX, scrollOffY);
+	} else {
+		ui->preview->ResetScrollingOffset();
 	}
 	ui->preview->SetFixedScaling(fixedScaling);
 
