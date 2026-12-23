@@ -7,8 +7,8 @@ root="$(cd "$test_dir/../.." && pwd)"
 build="${1:?Usage: run-canvas-undo-tests.sh BUILD_DIR TEMP_OUTPUT_DIR [APP]}"
 out="${2:?Provide a disposable output directory}"
 frameworks="${3:-$build/frontend/RelWithDebInfo/OBS++.app}/Contents/Frameworks"
-qt=("$root"/.deps/obs-deps-qt6-*-universal)
-deps=("$root"/.deps/obs-deps-2*-universal)
+qt=$(python3 "$test_dir/obs_dependencies.py" qt6)
+deps=$(python3 "$test_dir/obs_dependencies.py" prebuilt)
 src="$root/frontend/utility"
 mkdir -p "$out"
 cat > "$out/ui_OBSBasic.h" <<'EOF'

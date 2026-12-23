@@ -4852,6 +4852,17 @@ uint32_t obs_source_get_flags(const obs_source_t *source)
 	return obs_source_valid(source, "obs_source_get_flags") ? source->flags : 0;
 }
 
+/* The legacy WebSocket event must agree with GetInputAudioMonitorType after track edits. */
+static void signal_compat_monitoring(obs_source_t *source, enum obs_monitoring_type type)
+{
+	struct calldata data;
+	uint8_t stack[128];
+	calldata_init_fixed(&data, stack, sizeof(stack));
+	calldata_set_ptr(&data, "source", source);
+	calldata_set_int(&data, "type", type);
+	signal_handler_signal(source->context.signals, "audio_monitoring", &data);
+}
+
 void obs_source_set_audio_mixers(obs_source_t *source, uint32_t mixers)
 {
 	struct calldata data;
@@ -4873,7 +4884,12 @@ void obs_source_set_audio_mixers(obs_source_t *source, uint32_t mixers)
 
 	mixers = (uint32_t)calldata_int(&data, "mixers");
 
+	bool monitor_changed = source->monitoring_enabled && ((source->audio_mixers == 0) != (mixers == 0));
 	source->audio_mixers = mixers;
+	if (mixers)
+		source->monitor_only_mixers = 0;
+	if (monitor_changed)
+		signal_compat_monitoring(source, obs_source_compat_monitoring_type(source, true));
 }
 
 uint32_t obs_source_get_audio_mixers(const obs_source_t *source)
@@ -5607,9 +5623,7 @@ void obs_source_remove_audio_capture_callback(obs_source_t *source, obs_source_a
 void obs_source_set_monitoring_enabled(obs_source_t *source, bool enabled)
 {
 	struct calldata data;
-	struct calldata compat_data;
 	uint8_t stack[128];
-	enum obs_monitoring_type compat_type;
 	bool was_on;
 
 	if (!obs_source_valid(source, "obs_source_set_monitoring_enabled"))
@@ -5618,7 +5632,8 @@ void obs_source_set_monitoring_enabled(obs_source_t *source, bool enabled)
 	if (source->monitoring_enabled == enabled)
 		return;
 
-	compat_type = enabled ? OBS_MONITORING_TYPE_MONITOR_AND_OUTPUT : OBS_MONITORING_TYPE_NONE;
+	if (!enabled)
+		source->monitor_only_mixers = 0;
 
 	calldata_init_fixed(&data, stack, sizeof(stack));
 	calldata_set_ptr(&data, "source", source);
@@ -5626,15 +5641,12 @@ void obs_source_set_monitoring_enabled(obs_source_t *source, bool enabled)
 
 	signal_handler_signal(source->context.signals, "monitor", &data);
 
-	calldata_init_fixed(&compat_data, stack, sizeof(stack));
-	calldata_set_ptr(&compat_data, "source", source);
-	calldata_set_int(&compat_data, "type", compat_type);
-
-	signal_handler_signal(source->context.signals, "audio_monitoring", &compat_data);
+	signal_compat_monitoring(source, obs_source_compat_monitoring_type(source, enabled));
 
 	was_on = source->monitoring_enabled;
 	source->monitoring_enabled = enabled;
-	source->monitoring_type = compat_type;
+	/* The mixer mask owns output routing. Keep buffering so new track selections take effect. */
+	source->monitoring_type = enabled ? OBS_MONITORING_TYPE_MONITOR_AND_OUTPUT : OBS_MONITORING_TYPE_NONE;
 
 	if (was_on != enabled) {
 		if (!was_on) {
@@ -5659,7 +5671,29 @@ void obs_source_set_monitoring_type(obs_source_t *source, enum obs_monitoring_ty
 	blog(LOG_WARNING,
 	     "obs_source_set_monitoring_type is deprecated. Use obs_source_set_monitoring_enabled instead.");
 
-	obs_source_set_monitoring_enabled(source, type != OBS_MONITORING_TYPE_NONE);
+	/* OBS WebSocket and older plug-ins still use the three-way switch. Only an explicit
+	 * legacy switch back may restore suspended routes. Native OBS 33 edits take precedence. */
+	if (type == OBS_MONITORING_TYPE_MONITOR_ONLY) {
+		uint32_t mixers = obs_source_get_audio_mixers(source);
+		if (mixers) {
+			obs_source_set_audio_mixers(source, 0);
+			source->monitor_only_mixers = mixers;
+		}
+		obs_source_set_monitoring_enabled(source, true);
+		return;
+	}
+	if (type != OBS_MONITORING_TYPE_NONE && type != OBS_MONITORING_TYPE_MONITOR_AND_OUTPUT)
+		return;
+	uint32_t suspended = source->monitor_only_mixers;
+	if (type == OBS_MONITORING_TYPE_NONE) {
+		obs_source_set_monitoring_enabled(source, false);
+		if (suspended)
+			obs_source_set_audio_mixers(source, suspended);
+		return;
+	}
+	if (suspended)
+		obs_source_set_audio_mixers(source, suspended);
+	obs_source_set_monitoring_enabled(source, true);
 }
 
 enum obs_monitoring_type obs_source_get_monitoring_type(const obs_source_t *source)
@@ -5667,8 +5701,9 @@ enum obs_monitoring_type obs_source_get_monitoring_type(const obs_source_t *sour
 	blog(LOG_WARNING,
 	     "obs_source_get_monitoring_type is deprecated. Use obs_source_get_monitoring_enabled instead.");
 
-	return obs_source_valid(source, "obs_source_get_monitoring_type") ? source->monitoring_type
-									  : OBS_MONITORING_TYPE_NONE;
+	if (!obs_source_valid(source, "obs_source_get_monitoring_type"))
+		return OBS_MONITORING_TYPE_NONE;
+	return obs_source_compat_monitoring_type(source, source->monitoring_enabled);
 }
 
 void obs_source_set_async_unbuffered(obs_source_t *source, bool unbuffered)

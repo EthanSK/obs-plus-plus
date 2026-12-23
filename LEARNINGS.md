@@ -290,11 +290,9 @@ an active Aitum Twitch output and built-in recording, while the bottom bar
 showed no bitrate or dropped frames. The earlier source fix was already built
 and pushed; installation was still outstanding.
 
-Before replacing the executable, compare the exact candidate and installed
-files, preserve a recoverable rollback, and recheck both built-in and Aitum
-outputs. Built-in stream status alone cannot establish that OBS is idle.
-Do not replace the whole older build bundle over newer installed capture or
-third-party plug-ins. Verify their versions independently and preserve them.
+Before replacing the app, compare the candidate and installed bundle, verify
+the external plug-ins and recheck both built-in and Aitum outputs. Built-in
+stream status alone cannot establish that OBS is idle.
 
 After an authorized restart, test Twitch-only, built-in plus Aitum, and no
 streaming output: active bitrates and dropped-frame values use ` + ` separators,
@@ -317,14 +315,17 @@ verified exact-file selection and the existing ten-second timeout without
 interrupting OBS. This is not installed-runtime acceptance; installation was
 deferred while the existing OBS recording was active.
 
-For a later executable-only OBS++ update, replacing the signed binary alone
-invalidated the installed app's Info.plist signature; replacing its Info.plist
-as well still invalidated the resource seal. Preserve a verified full-app
-rollback, copy the built executable and matching Info.plist, then re-sign the
-outer installed bundle with its existing entitlements. Deep-verify the result
-and compare installed plug-ins against the rollback before relaunching. This
-keeps newer installed third-party plug-ins intact instead of replacing the
-whole bundle with the build output.
+An earlier executable-only update invalidated the Info.plist signature.
+Copying the matching Info.plist still broke the resource seal. OBS 33 loads
+core modules by a generated list and a missing binary can stop that scan early.
+Use the complete signed app and the installation checks in [SETUP.md](SETUP.md).
+Check the actual user plug-ins against the new libraries. OBS 33 removed
+several older image functions, so testing only the plug-in file names is insufficient.
+
+The 33 browser submodule owns its helper plist and entitlements. Xcode supplies
+the helper names and IDs. Check all four against the shipped executable.
+Resolve cached Qt and dependency directories from CMakePresets.json because
+an older checkout can retain several different versions in the same folder.
 
 ## Balance macOS capture and encoder ownership on failure and teardown
 
@@ -496,8 +497,8 @@ active. The original installed Qt failed that deterministic check.
 A separate live scene-switch sample blocked the main thread in `AudioOutputUnitStart`
 from `coreaudio_create`. The installed September capture plug-in lacked the
 already committed `a43fb55a3` worker fix, while the October build contained it.
-Audit and install capture plug-ins independently of the executable and QtGui;
-fixing the cursor crash alone cannot resolve synchronous CoreAudio startup.
+Audit the capture plug-ins in the matched bundle as well as the executable and
+QtGui. Fixing the cursor crash alone cannot resolve synchronous CoreAudio startup.
 
 ## RTMP Stop must expire without another encoded packet
 

@@ -5,11 +5,13 @@ import os
 import subprocess
 import tempfile
 
+from obs_dependencies import dependency
+
 root = Path(__file__).resolve().parents[2]
 source = (root / "frontend/widgets/OBSBasic.cpp").read_text()
 method = "void OBSBasic::UpdateTitleBar()" + source.split("void OBSBasic::UpdateTitleBar()", 1)[1].split("OBSBasic *OBSBasic::Get()", 1)[0]
 copy = (root / "frontend/data/locale/en-US.ini").read_text().split('TitleBar.UpdateReleasedOn="', 1)[1].split('"', 1)[0]
-qt = next((root / ".deps").glob("obs-deps-qt6-*/lib/QtCore.framework")).parent
+qt = dependency("qt6") / "lib"
 
 fixture = r'''
 #include <QCoreApplication>
@@ -39,7 +41,7 @@ QString QTStr(const char *) { return QStringLiteral(RELEASE_COPY); }
 struct TestApp {
     bool portable = false;
     void *GetUserConfig() { return nullptr; }
-    string GetVersionString(bool) { return "32.2.2-obs-plus-plus"; }
+    string GetVersionString(bool) { return "33.0.3-obs-plus-plus"; }
     bool IsPortableMode() { return portable; }
 } app;
 TestApp *App() { return &app; }
@@ -65,7 +67,7 @@ int main(int argc, char **argv) {
         window.UpdateTitleBar();
         QString expected = "OBS++ ";
         if (flags & 1) expected += "Studio ";
-        expected += "32.2.2-obs-plus-plus";
+        expected += "33.0.3-obs-plus-plus";
         if (flags & 2) expected += " (SAFE MODE)";
         if (flags & 4) expected += " - Portable Mode";
         expected += " - Profile: Coffee & coding - Scenes: Scènes" + releaseSuffix;

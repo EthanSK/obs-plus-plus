@@ -21,8 +21,7 @@ What changed
   process total, not a separate CPU measurement for each stream.
 - macOS app and Chromium helper names use OBS++ consistently.
 
-These are focused changes on top of OBS 32.2.2 source, not a promise that every
-capture or USB failure is recoverable. The exact commits and limits are in
+This fork builds on OBS Studio 33.0.3. See the changes and recovery limits in
 `FORK-CHANGES.md <FORK-CHANGES.md>`_.
 
 Use my setup

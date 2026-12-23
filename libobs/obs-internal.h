@@ -996,6 +996,8 @@ struct obs_source {
 
 	/* audio monitoring */
 	struct audio_monitor *monitor;
+	/* Suspended tracks for old plug-ins that explicitly switch back from Monitor Only. */
+	uint32_t monitor_only_mixers;
 	enum obs_monitoring_type monitoring_type;
 	bool monitoring_enabled;
 	obs_hotkey_pair_id monitor_on_off_key;
@@ -1010,6 +1012,14 @@ struct obs_source {
 	/* canvas this source belongs to (only used for scenes) */
 	obs_weak_canvas_t *canvas;
 };
+
+/* Interpret OBS 33's monitor switch and actual output routes for three-state clients. */
+static inline enum obs_monitoring_type obs_source_compat_monitoring_type(const obs_source_t *source, bool enabled)
+{
+	if (!enabled)
+		return OBS_MONITORING_TYPE_NONE;
+	return source->audio_mixers ? OBS_MONITORING_TYPE_MONITOR_AND_OUTPUT : OBS_MONITORING_TYPE_MONITOR_ONLY;
+}
 
 extern struct obs_source_info *get_source_info(const char *id);
 extern struct obs_source_info *get_source_info2(const char *unversioned_id, uint32_t ver);

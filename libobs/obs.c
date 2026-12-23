@@ -2319,6 +2319,31 @@ static obs_source_t *obs_load_source_type(obs_data_t *source_data, bool is_priva
 	 * Only a source saved with eight explicit slots can opt into tracks 7 and 8. */
 	if (obs_data_get_int(source_data, "mixer_count") < 8)
 		mixers &= 0x3F;
+
+	monitoring_type = (int)obs_data_get_int(source_data, "monitoring_type");
+	if (prev_ver < MAKE_SEMANTIC_VERSION(23, 2, 2)) {
+		if ((caps & OBS_SOURCE_MONITOR_BY_DEFAULT) != 0) {
+			/* updates older sources to enable monitoring
+			 * automatically if they added monitoring by default in
+			 * version 24 */
+			monitoring_type = OBS_MONITORING_TYPE_MONITOR_ONLY;
+			mixers = 0x3F;
+		}
+	}
+
+	obs_data_set_default_bool(source_data, "monitoring_enabled", false);
+	if (prev_ver < MAKE_SEMANTIC_VERSION(33, 0, 0)) {
+		obs_data_set_bool(source_data, "monitoring_enabled", monitoring_type != OBS_MONITORING_TYPE_NONE);
+		/* OBS 33 separates monitoring from track assignment. A legacy "Monitor Only" source
+		 * must stay out of every output, even when its old tracks were checked.
+		 * Found and fixed by GPT-6.3 Astra. */
+		if (monitoring_type == OBS_MONITORING_TYPE_MONITOR_ONLY) {
+			source->monitor_only_mixers = mixers;
+			mixers = 0;
+		}
+	} else if (obs_data_get_bool(source_data, "monitoring_enabled") && !mixers) {
+		source->monitor_only_mixers = (uint32_t)obs_data_get_int(source_data, "monitor_only_mixers") & 0xFF;
+	}
 	obs_source_set_audio_mixers(source, mixers);
 
 	obs_data_set_default_int(source_data, "flags", source->default_flags);
@@ -2349,21 +2374,6 @@ static obs_source_t *obs_load_source_type(obs_data_t *source_data, bool is_priva
 	di_order = (int)obs_data_get_int(source_data, "deinterlace_field_order");
 	obs_source_set_deinterlace_field_order(source, (enum obs_deinterlace_field_order)di_order);
 
-	monitoring_type = (int)obs_data_get_int(source_data, "monitoring_type");
-	if (prev_ver < MAKE_SEMANTIC_VERSION(23, 2, 2)) {
-		if ((caps & OBS_SOURCE_MONITOR_BY_DEFAULT) != 0) {
-			/* updates older sources to enable monitoring
-			 * automatically if they added monitoring by default in
-			 * version 24 */
-			monitoring_type = OBS_MONITORING_TYPE_MONITOR_ONLY;
-			obs_source_set_audio_mixers(source, 0x3F);
-		}
-	}
-
-	obs_data_set_default_bool(source_data, "monitoring_enabled", false);
-	if (prev_ver < MAKE_SEMANTIC_VERSION(33, 0, 0)) {
-		obs_data_set_bool(source_data, "monitoring_enabled", monitoring_type != OBS_MONITORING_TYPE_NONE);
-	}
 	obs_source_set_monitoring_enabled(source, obs_data_get_bool(source_data, "monitoring_enabled"));
 
 	obs_data_release(source->private_settings);
@@ -2503,8 +2513,9 @@ obs_data_t *obs_save_source(obs_source_t *source)
 	obs_data_set_obj(source_data, "hotkeys", hotkey_data);
 	obs_data_set_int(source_data, "deinterlace_mode", di_mode);
 	obs_data_set_int(source_data, "deinterlace_field_order", di_order);
-	obs_data_set_int(source_data, "monitoring_type",
-			 monitoring ? (int)OBS_MONITORING_TYPE_MONITOR_AND_OUTPUT : (int)OBS_MONITORING_TYPE_NONE);
+	obs_data_set_int(source_data, "monitoring_type", obs_source_compat_monitoring_type(source, monitoring));
+	if (monitoring && !mixers && source->monitor_only_mixers)
+		obs_data_set_int(source_data, "monitor_only_mixers", source->monitor_only_mixers);
 	obs_data_set_bool(source_data, "monitoring_enabled", monitoring);
 
 	if (canvas) {

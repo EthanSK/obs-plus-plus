@@ -2,7 +2,7 @@
 set -euo pipefail
 ulimit -c 0
 root="$(cd "$(dirname "$0")/../.." && pwd)"
-qt=("$root"/.deps/obs-deps-qt6-*-universal)
+qt=$(python3 "$root/test/osx/obs_dependencies.py" qt6)
 out="${1:?Usage: run-preview-navigation-tests.sh TEMP_OUTPUT_DIR [APP]}"
 frameworks="${2:-}/Contents/Frameworks"
 if [[ -z "${2:-}" ]]; then frameworks="$qt/lib"; fi

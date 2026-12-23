@@ -302,17 +302,12 @@ function(set_target_properties_obs target)
           get_target_property(helper_target OBS::browser-helper${helper_target_suffix} ALIASED_TARGET)
 
           if(helper_target)
-            set(EXECUTABLE_NAME "${helper_output_name}${helper_name}")
-            set(BUNDLE_ID_SUFFIX ${helper_bundle_id_suffix})
-            configure_file(
-              "${CMAKE_CURRENT_SOURCE_DIR}/cmake/macos/Info-helper.plist.in"
-              "${CMAKE_CURRENT_BINARY_DIR}/Info-Helper${helper_bundle_id_suffix}.plist"
-            )
+            # OBS 33 generates the helper identity in Xcode. Keep obs-browser's plist and entitlements.
+            # Found and fixed by GPT-6.3 Astra.
             set_target_properties(
               ${helper_target}
-              PROPERTIES OUTPUT_NAME "${EXECUTABLE_NAME}"
-                         MACOSX_BUNDLE_INFO_PLIST
-                         "${CMAKE_CURRENT_BINARY_DIR}/Info-Helper${helper_bundle_id_suffix}.plist"
+              PROPERTIES OUTPUT_NAME "${helper_output_name}${helper_name}"
+                         XCODE_ATTRIBUTE_INFOPLIST_KEY_CFBundleDisplayName "${helper_output_name}${helper_name}"
                          XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER
                          "${OBS_BUNDLE_IDENTIFIER}.helper${helper_bundle_id_suffix}"
             )

@@ -91,7 +91,12 @@ private:
 	bool updatingXScrollBar = false;
 	bool updatingYScrollBar = false;
 
+	// Build one drag's guides on the UI thread. Rendering must never see a vector being resized.
+	// Found and fixed by GPT-6.3 Astra.
+	std::vector<SnapGuide> pendingSnapGuides;
+	std::mutex snapGuideMutex;
 	std::vector<SnapGuide> snapGuides;
+	void ClearSnapGuides();
 	std::vector<obs_sceneitem_t *> hoveredPreviewItems;
 	std::vector<obs_sceneitem_t *> selectedItems;
 	std::mutex selectMutex;
@@ -152,8 +157,8 @@ public:
 	void DrawOverflow();
 	void DrawSceneEditing();
 
-	inline void SetLocked(bool newLockedVal) { locked = newLockedVal; }
-	inline void ToggleLocked() { locked = !locked; }
+	void SetLocked(bool newLockedVal);
+	inline void ToggleLocked() { SetLocked(!locked); }
 	inline bool Locked() const { return locked; }
 	inline bool CanUndoTransform() const { return !locked && !mouseDown; }
 

@@ -4,8 +4,10 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from obs_dependencies import dependency
+
 root = Path(__file__).resolve().parents[2]
-qt = next((root / ".deps").glob("obs-deps-qt6-*/lib/QtCore.framework")).parent
+qt = dependency("qt6") / "lib"
 callbacks = []
 for name in ("OBSBasicProperties", "OBSBasicFilters"):
     source = (root / "frontend/dialogs" / (name + ".cpp")).read_text()

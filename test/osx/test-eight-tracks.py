@@ -14,6 +14,8 @@ import subprocess
 
 import numpy as np
 
+from obs_dependencies import dependency
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -58,7 +60,7 @@ def main() -> None:
     build = args.build.resolve()
     contents = (args.app or build / "frontend/RelWithDebInfo/OBS++.app").resolve() / "Contents"
     frameworks = contents / "Frameworks"
-    deps = next((ROOT / ".deps").glob("obs-deps-20*-universal"))
+    deps = dependency("prebuilt")
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=False)
     (out / "MacOS").mkdir()

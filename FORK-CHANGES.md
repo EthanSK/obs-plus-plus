@@ -1,7 +1,15 @@
 # Changes from OBS Studio
 
-The fork is based on upstream commit `1bf1379fa` (OBS 32.2.2). These commits remain
-in the history so each change can be inspected independently.
+The fork is based on [OBS Studio 33.0.3](https://github.com/obsproject/obs-studio/releases/tag/33.0.3)
+(`f2aa9ce69`). The local changes were replayed on that tag. The previously published
+history remains reachable as a merge parent so the original links below still work.
+
+The 33 upgrade keeps the eight-track mixer and translates older Monitor Only
+sources to monitoring with no output tracks. Older controllers can restore the
+suspended assignments through the three-state switch. Editing the tracks in
+OBS 33 supersedes that saved selection. Preview navigation and transform undo
+share the new snapping behaviour, with a complete copy of each drag's guides
+passed to the renderer. The Metal autorelease fix is now part of upstream.
 
 | Change | What it fixes | Commit |
 | --- | --- | --- |

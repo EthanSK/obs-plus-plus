@@ -8,7 +8,7 @@ of the Dell monitor. Use dimensions that match your own capture.
 
 ## Apps and hardware
 
-- **OBS++ 32.2.2** for capture, composition, recording and the built-in stream.
+- **OBS++ 33.0.3** for capture, composition, recording and the built-in stream.
 - **Aitum++ 1.2.1 fork** for extra canvases, Twitch/Kick outputs, output health and recovery controls.
 - **OBScene** for my display/profile workflow and Aitum's Restart OBS shortcut: [source and releases](https://github.com/EthanSK/OBScene).
 - At the desk: **Shure SM7B → Focusrite Scarlett 18i8**, a **Dell S3422DW** main display and a **Samsung S80UA** for OBS. The laptop profile currently uses the Mac microphone and a webcam.
@@ -93,15 +93,16 @@ git clone --recurse-submodules https://github.com/EthanSK/obs-plus-plus.git
 cd obs-plus-plus
 cmake --preset macos \
   -DCMAKE_OSX_ARCHITECTURES=arm64 \
-  -DOBS_VERSION_OVERRIDE=32.2.2-obs-plus-plus \
+  -DOBS_VERSION_OVERRIDE=33.0.3-obs-plus-plus \
   -DOBS_CODESIGN_IDENTITY=- \
   -DENABLE_VIRTUALCAM=OFF
 # For the pinned Qt 6.11.1 after dependency download
 qt_work="$PWD/build-qt.noindex"
-bash cmake/macos/build-qt-colorspace-fix.sh "$PWD"/.deps/obs-deps-qt6-*-universal "$qt_work"
+bash cmake/macos/build-qt-colorspace-fix.sh "$(python3 test/osx/obs_dependencies.py qt6)" "$qt_work"
 qt="$qt_work/patched-qt.noindex/lib/cmake"
 cmake -S . -B build_macos.noindex -DQt6Core_DIR="$qt/Qt6Core" -DQt6Gui_DIR="$qt/Qt6Gui"
 cmake --build build_macos.noindex --config RelWithDebInfo --parallel 4
+python3 test/osx/test-macos-bundle.py build_macos.noindex build_macos.noindex/frontend/RelWithDebInfo/OBS++.app
 ```
 
 The app is `build_macos.noindex/frontend/RelWithDebInfo/OBS++.app`. For an
@@ -116,6 +117,12 @@ follow the [recording-only restart rule](AGENTS.md#recording-only-restarts-when-
 OBS++ shares the usual
 `obs-studio` settings directory with OBS; it is not an isolated second profile
 store. Avoid running both apps against those settings at once.
+
+For an upgrade from OBS 32, start with a fresh build directory. Install the
+entire signed app, including its libraries, browser helpers and core modules.
+Keep external plug-ins such as Aitum++ in the user plug-in directory. Check
+their compatibility separately. OBS 33 can initialize a second canvas during
+an active output. Aitum++ still supplies independent destination controls.
 
 This example uses local ad-hoc signing and disables the virtual-camera system
 extension. It does not produce a notarized public installer. Use your own Apple

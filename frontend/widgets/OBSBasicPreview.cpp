@@ -195,7 +195,22 @@ static inline vec2 GetOBSScreenSize()
 
 void OBSBasicPreview::addSnapGuide(SnapGuide guide)
 {
-	snapGuides.push_back(guide);
+	pendingSnapGuides.push_back(guide);
+}
+
+void OBSBasicPreview::ClearSnapGuides()
+{
+	pendingSnapGuides.clear();
+	std::lock_guard lock(snapGuideMutex);
+	snapGuides.clear();
+}
+
+void OBSBasicPreview::SetLocked(bool newLockedVal)
+{
+	locked = newLockedVal;
+	if (locked) {
+		ClearSnapGuides();
+	}
 }
 
 vec3 OBSBasicPreview::GetSnapOffset(const vec3 &tl, const vec3 &br)
@@ -817,6 +832,7 @@ void OBSBasicPreview::ProcessClick(const vec2 &pos)
 
 void OBSBasicPreview::mouseReleaseEvent(QMouseEvent *event)
 {
+	ClearSnapGuides();
 	if (scrollMode) {
 		setCursor(Qt::OpenHandCursor);
 	}
@@ -826,7 +842,6 @@ void OBSBasicPreview::mouseReleaseEvent(QMouseEvent *event)
 		return;
 	}
 
-	OBSBasic *main = OBSBasic::Get();
 	if (mouseDown) {
 		vec2 pos = GetMouseEventPos(event);
 
@@ -880,7 +895,6 @@ void OBSBasicPreview::mouseReleaseEvent(QMouseEvent *event)
 		hoveredPreviewItems.clear();
 		hoveredPreviewItems.push_back(item);
 		selectedItems.clear();
-		snapGuides.clear();
 	}
 
 	if (wrapper && event->button() == Qt::LeftButton) {
@@ -1751,10 +1765,11 @@ void OBSBasicPreview::mouseMoveEvent(QMouseEvent *event)
 		pos.x = std::round(pos.x);
 		pos.y = std::round(pos.y);
 
-		snapGuides.clear();
+		pendingSnapGuides.clear();
 
 		if (stretchHandle != ItemHandle::None) {
 			if (obs_sceneitem_locked(stretchItem)) {
+				ClearSnapGuides();
 				return;
 			}
 
@@ -1793,6 +1808,10 @@ void OBSBasicPreview::mouseMoveEvent(QMouseEvent *event)
 			BoxItems(startPos, pos);
 		}
 
+		{
+			std::lock_guard lock(snapGuideMutex);
+			snapGuides.swap(pendingSnapGuides);
+		}
 		mouseMoved = true;
 		mousePos = pos;
 	} else {
@@ -2306,8 +2325,13 @@ bool OBSBasicPreview::DrawSelectionBox(float x1, float y1, float x2, float y2, g
 
 void OBSBasicPreview::DrawSnapGuides()
 {
-	if (snapGuides.empty()) {
-		return;
+	std::vector<SnapGuide> guides;
+	{
+		std::lock_guard lock(snapGuideMutex);
+		if (snapGuides.empty()) {
+			return;
+		}
+		guides = snapGuides;
 	}
 
 	OBSBasic *main = OBSBasic::Get();
@@ -2336,7 +2360,7 @@ void OBSBasicPreview::DrawSnapGuides()
 	gs_matrix_push();
 	gs_matrix_mul(&transform);
 
-	for (const SnapGuide &guide : snapGuides) {
+	for (const SnapGuide &guide : guides) {
 		vec2 start, end;
 
 		vec2_div(&start, &guide.start, &viewport);

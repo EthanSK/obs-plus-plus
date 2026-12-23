@@ -17,6 +17,84 @@ static constexpr int rate = 48000;
 static constexpr int block = 960;
 static constexpr char tone_id[] = "test_stereo_tone";
 
+// Load both generations of routing through the same JSON path as a real scene collection. — GPT-6.3 Astra
+static obs_source_t *load_legacy_audio(int type, bool eight)
+{
+    auto *data = obs_data_create();
+    obs_data_set_string(data, "id", tone_id);
+    obs_data_set_string(data, "name", "legacy audio");
+    obs_data_set_int(data, "prev_ver", MAKE_SEMANTIC_VERSION(32, 2, 2));
+    obs_data_set_int(data, "monitoring_type", type);
+    obs_data_set_int(data, "mixers", 197);
+    if (eight)
+        obs_data_set_int(data, "mixer_count", 8);
+    auto *source = obs_load_source(data);
+    obs_data_release(data);
+    assert(source);
+    return source;
+}
+
+static void check_monitoring()
+{
+    // Exercise the same compatibility API as obs-websocket, without sending audio to hardware.
+    assert(obs_set_audio_monitoring_device("fixture", "obs-test-no-such-output"));
+    auto set = reinterpret_cast<void (*)(obs_source_t *, obs_monitoring_type)>(
+        dlsym(RTLD_DEFAULT, "obs_source_set_monitoring_type"));
+    auto get = reinterpret_cast<obs_monitoring_type (*)(const obs_source_t *)>(
+        dlsym(RTLD_DEFAULT, "obs_source_get_monitoring_type"));
+    assert(set && get);
+    for (bool eight : {false, true}) {
+        for (int type : {0, 1, 2}) {
+            const uint32_t routes = eight ? 197 : 5;
+            auto *source = load_legacy_audio(type, eight);
+            for (int round = 0; round < 2; ++round) {
+                assert(obs_source_get_audio_mixers(source) == (type == 1 ? 0 : routes));
+                assert(obs_source_get_monitoring_enabled(source) == (type != 0));
+                assert(get(source) == type);
+                if (round == 0) {
+                    auto *saved = obs_save_source(source);
+                    auto *parsed = obs_data_create_from_json(obs_data_get_json(saved));
+                    obs_data_release(saved);
+                    obs_source_release(source);
+                    obs_wait_for_destroy_queue();
+                    source = obs_load_source(parsed);
+                    obs_data_release(parsed);
+                    assert(source);
+                }
+            }
+            int reported = -1;
+            auto changed = [](void *data, calldata_t *event) {
+                *static_cast<int *>(data) = (int) calldata_int(event, "type");
+            };
+            auto *signals = obs_source_get_signal_handler(source);
+            signal_handler_connect(signals, "audio_monitoring", changed, &reported);
+            set(source, OBS_MONITORING_TYPE_MONITOR_ONLY);
+            assert(!obs_source_get_audio_mixers(source));
+            if (type != OBS_MONITORING_TYPE_MONITOR_ONLY)
+                assert(reported == OBS_MONITORING_TYPE_MONITOR_ONLY);
+            set(source, OBS_MONITORING_TYPE_MONITOR_AND_OUTPUT);
+            assert(reported == OBS_MONITORING_TYPE_MONITOR_AND_OUTPUT);
+            assert(obs_source_get_audio_mixers(source) == routes);
+            set(source, OBS_MONITORING_TYPE_MONITOR_ONLY);
+            set(source, OBS_MONITORING_TYPE_NONE);
+            assert(reported == OBS_MONITORING_TYPE_NONE && obs_source_get_audio_mixers(source) == routes);
+            set(source, OBS_MONITORING_TYPE_MONITOR_ONLY);
+            obs_source_set_audio_mixers(source, 64);
+            assert(reported == OBS_MONITORING_TYPE_MONITOR_AND_OUTPUT);
+            set(source, OBS_MONITORING_TYPE_NONE);
+            assert(obs_source_get_audio_mixers(source) == 64);
+            set(source, OBS_MONITORING_TYPE_MONITOR_ONLY);
+            obs_source_set_monitoring_enabled(source, false);
+            set(source, OBS_MONITORING_TYPE_NONE);
+            assert(!obs_source_get_audio_mixers(source));
+            signal_handler_disconnect(signals, "audio_monitoring", changed, &reported);
+            obs_source_release(source);
+            obs_wait_for_destroy_queue();
+        }
+    }
+    puts("PASS: monitor modes, legacy switch, native route edits and JSON reload");
+}
+
 static void check_saved_routes()
 {
     for (int mask : {-1, 0, 1, 63, 64, 128, 195, 197, 200, 208, 209, 224, 255}) {
@@ -124,6 +202,21 @@ static void record(const std::string &path, unsigned mask)
     signal_handler_connect(signals, "stop", stopped, &stoppedSignal);
     assert(obs_output_start(output));
 
+    // Aitum++ needs a second canvas while the main encoder stays live. — GPT-6.3 Astra
+    assert(obs_video_active());
+    auto *mainVideo = obs_get_video();
+    auto *secondary = obs_canvas_create("secondary", nullptr, PROGRAM);
+    obs_video_info portrait = {};
+    assert(secondary && !obs_canvas_get_video(secondary) && obs_get_video_info(&portrait));
+    portrait.base_width = portrait.output_width = 180;
+    portrait.base_height = portrait.output_height = 320;
+    assert(obs_canvas_reset_video(secondary, &portrait));
+    auto *vertical = obs_canvas_get_video(secondary);
+    assert(vertical && vertical != mainVideo);
+    assert(video_output_get_width(vertical) == 180 && video_output_get_height(vertical) == 320);
+    assert(obs_get_video() == mainVideo && obs_output_active(output));
+    puts("PASS: second portrait canvas initialized during main recording");
+
     const uint64_t start = os_gettime_ns();
     // Keep the generated tones 200 ms ahead of the mixer. Scheduling jitter must
     // not insert gaps or starve the muxer of packets past the stop timestamp.
@@ -150,6 +243,9 @@ static void record(const std::string &path, unsigned mask)
             obs_source_output_audio(sources[i], &audio);
         }
     }
+    obs_canvas_remove(secondary);
+    obs_canvas_release(secondary);
+    assert(obs_get_video() == mainVideo && obs_output_active(output));
     obs_output_stop(output);
     // The helper must close the MKV and exit before the stop signal arrives.
     assert(result.wait_for(std::chrono::seconds(45)) == std::future_status::ready);
@@ -209,6 +305,8 @@ int main(int argc, char **argv)
         };
         obs_register_source(&info);
         check_saved_routes();
+        if (std::stoul(argv[3]) == 255)
+            check_monitoring();
         record(argv[2], std::stoul(argv[3]));
         obs_shutdown();
     }
