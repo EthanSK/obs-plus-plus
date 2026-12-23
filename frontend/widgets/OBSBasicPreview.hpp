@@ -1,6 +1,7 @@
 #pragma once
 
 #include "OBSQTDisplay.hpp"
+#include "PreviewNavigation.hpp"
 
 #include <graphics/matrix4.h>
 
@@ -11,10 +12,6 @@
 #define ITEM_TOP (1 << 2)
 #define ITEM_BOTTOM (1 << 3)
 #define ITEM_ROT (1 << 4)
-
-#define MAX_SCALING_LEVEL 32
-#define MAX_SCALING_AMOUNT 8.0f
-#define ZOOM_SENSITIVITY pow(MAX_SCALING_AMOUNT, 1.0f / MAX_SCALING_LEVEL)
 
 #define SPACER_LABEL_MARGIN 6.0f
 
@@ -49,6 +46,9 @@ class OBSBasicPreview : public OBSQTDisplay {
 	friend class SourceTreeItem;
 
 private:
+#ifdef __APPLE__
+	bool event(QEvent *event) override;
+#endif
 	obs_sceneitem_crop startCrop;
 	vec2 startItemPos;
 	vec2 cropSize;
